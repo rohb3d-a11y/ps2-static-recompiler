@@ -45,3 +45,18 @@ Known limitations — not verified
 - Historical static analysis of the supplied Vice City ELF is not a substitute for a new end-to-end retail run against the current build.
 
 No BIOS image or retail game ELF is included in this archive.
+
+Runtime tracing additions
+-------------------------
+Runtime trace CI: PASS — GitHub Actions run 46018323915 (commit 6084a6c2ce18666fa9c7d52110d40b60ebd40830).
+Synthetic syscall trace: PASS — guest PC, syscall number/ID, arguments and summary counter.
+Synthetic ERET trace: PASS — source PC, CP0 state, selected target and dynamic transfer to a rooted target function.
+Synthetic unmapped MMIO trace: PASS — guest PC, address 0x1000B000, 32-bit access width and summary counter.
+Generated instruction PC tracking: PASS for ordinary translated instructions and normal/detached delay-slot entries in the focused test build.
+Input validator CI: PASS — GitHub Actions run 46015461712 (local BIOS/ELF/archive validator unit tests and CLI help).
+
+Trace scope and HLE caveats
+---------------------------
+Tracing covers EE syscall entry/return, ERET, BREAK, unsupported-instruction traps, and unmapped MMIO accesses. It is bounded to 512 printed events per trace stream while counters continue. This is not a full exception/interrupt-vector implementation.
+The HLE thread table does not provide EE context switching; StartThread and blocking waits/sleeps remain unsupported. The IOP file bridge maps selected IOP-style paths into a host directory and is not a complete IOP/SIF/CDVD subsystem.
+These tests use synthetic ELF fixtures. They do not verify BIOS boot, retail Vice City startup, title screen, or gameplay.
