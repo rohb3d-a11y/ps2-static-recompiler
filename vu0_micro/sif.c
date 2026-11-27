@@ -17,7 +17,9 @@ static int sif_ee_physical(uint32_t address, size_t ee_ram_size,
 }
 
 static int sif_iop_physical(uint32_t address, size_t bytes, size_t *physical) {
-    const uint64_t offset = (uint64_t)(address & 0x1FFFFFFFu);
+    const uint64_t offset = address >= 0x1C000000u && address < 0x1C200000u
+        ? (uint64_t)address - 0x1C000000u
+        : (uint64_t)(address & 0x1FFFFFFFu);
     if (offset > SIF_IOP_RAM_SIZE ||
         (uint64_t)bytes > (uint64_t)SIF_IOP_RAM_SIZE - offset)
         return 0;
@@ -29,6 +31,54 @@ void sif_init(SIFState *state) {
     if (!state) return;
     memset(state, 0, sizeof(*state));
     state->next_dma_id = 1u;
+}
+
+static int sif_reg_index(uint32_t offset) {
+    switch (offset) {
+    case SIF_REG_MSCOM: return 0;
+    case SIF_REG_SMCOM: return 1;
+    case SIF_REG_MSFLAG: return 2;
+    case SIF_REG_SMFLAG: return 3;
+    case SIF_REG_CTRL: return 4;
+    case SIF_REG_BD6: return 5;
+    default: return -1;
+    }
+}
+
+uint32_t sif_read_ee_reg(const SIFState *state, uint32_t address) {
+    if (!state || address < SIF_EE_REG_BASE || address > SIF_EE_REG_BASE + SIF_REG_BD6)
+        return 0u;
+    int index = sif_reg_index(address - SIF_EE_REG_BASE);
+    return index < 0 ? 0u : state->regs[index];
+}
+
+SIFResult sif_write_ee_reg(SIFState *state, uint32_t address, uint32_t value) {
+    if (!state || address < SIF_EE_REG_BASE || address > SIF_EE_REG_BASE + SIF_REG_BD6)
+        return SIF_ERR_ARGUMENT;
+    int index = sif_reg_index(address - SIF_EE_REG_BASE);
+    if (index < 0) return SIF_ERR_ARGUMENT;
+    if (index == 3) state->regs[index] &= ~value; /* SMFLAG: write-one-to-clear */
+    else if (index == 2) state->regs[index] |= value; /* MSFLAG: EE sets IOP flags */
+    else state->regs[index] = value;
+    return SIF_OK;
+}
+
+uint32_t sif_read_iop_reg(const SIFState *state, uint32_t address) {
+    if (!state || address < SIF_IOP_REG_BASE || address > SIF_IOP_REG_BASE + SIF_REG_BD6)
+        return 0u;
+    int index = sif_reg_index(address - SIF_IOP_REG_BASE);
+    return index < 0 ? 0u : state->regs[index];
+}
+
+SIFResult sif_write_iop_reg(SIFState *state, uint32_t address, uint32_t value) {
+    if (!state || address < SIF_IOP_REG_BASE || address > SIF_IOP_REG_BASE + SIF_REG_BD6)
+        return SIF_ERR_ARGUMENT;
+    int index = sif_reg_index(address - SIF_IOP_REG_BASE);
+    if (index < 0) return SIF_ERR_ARGUMENT;
+    if (index == 2) state->regs[index] &= ~value; /* MSFLAG: IOP acknowledges EE flags */
+    else if (index == 3) state->regs[index] |= value; /* SMFLAG: IOP sets EE flags */
+    else state->regs[index] = value;
+    return SIF_OK;
 }
 
 SIFResult sif_set_reg(SIFState *state, uint32_t reg, uint32_t value) {
