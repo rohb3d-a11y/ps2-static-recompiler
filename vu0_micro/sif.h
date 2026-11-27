@@ -59,6 +59,7 @@ typedef struct {
 typedef struct {
     uint8_t iop_ram[SIF_IOP_RAM_SIZE];
     uint32_t regs[7];
+    uint32_t legacy_regs[5];
     uint32_t sys_regs[3];
     uint32_t next_dma_id;
     uint32_t dma_count;
