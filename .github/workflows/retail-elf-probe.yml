@@ -37,12 +37,12 @@ jobs:
             -Wconversion -Wshadow -Wformat=2 -Wnull-dereference -Werror \
             projectv16.cpp -o ps2_recomp_v16
 
-      - name: Run retail ELF with bounded traces
+      - name: Run retail ELF with bounded traces (25 minute execution budget)
         id: retail_probe
         continue-on-error: true
         run: |
           set -o pipefail
-          timeout --signal=INT --kill-after=5s 300s \
+          timeout --signal=INT --kill-after=5s 1500s \
             ./ps2_recomp_v16 SLUS_205.52 -o vice_city_out --run \
               --trace-syscalls --trace-exceptions --trace-mmio \
               2>&1 | tee retail-elf-trace.log
