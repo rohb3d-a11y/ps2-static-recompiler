@@ -8,6 +8,9 @@ on:
       - "vu0_micro/sif.c"
       - "vu0_micro/sif.h"
       - "tests/sif_harness.c"
+      - "vu0_micro/iop_cpu.c"
+      - "vu0_micro/iop_cpu.h"
+      - "tests/iop_cpu_harness.c"
       - ".github/workflows/input-validation.yml"
   pull_request:
     paths:
@@ -16,6 +19,9 @@ on:
       - "vu0_micro/sif.c"
       - "vu0_micro/sif.h"
       - "tests/sif_harness.c"
+      - "vu0_micro/iop_cpu.c"
+      - "vu0_micro/iop_cpu.h"
+      - "tests/iop_cpu_harness.c"
       - ".github/workflows/input-validation.yml"
 
 jobs:
@@ -32,5 +38,9 @@ jobs:
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror tests/sif_harness.c vu0_micro/sif.c -o /tmp/sif_harness
           /tmp/sif_harness
+      - name: Test IOP R3000A core and SIF MMIO bridge
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror tests/iop_cpu_harness.c vu0_micro/iop_cpu.c vu0_micro/sif.c -o /tmp/iop_cpu_harness
+          /tmp/iop_cpu_harness
       - name: Check command-line interface
         run: python3 tools/validate_ps2_inputs.py --help
