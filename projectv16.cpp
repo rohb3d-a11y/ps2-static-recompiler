@@ -1831,7 +1831,7 @@ static void ps2_trace_find_address(Ctx* c, u32 start, u32 end, u32 target, u32 r
     const u32 ra = (u32)c->r[31].lo;
     const u32 caller = ra >= 8u ? ra - 8u : 0u;
     fprintf(stderr,
-            "[trace:findaddress] #%u pc=%08X caller=%08X ra=%08X start=%08X end=%08X target=%08X a3=%08X result=%08X tid=%u\\n",
+            "[trace:findaddress] #%u pc=%08X caller=%08X ra=%08X start=%08X end=%08X target=%08X a3=%08X result=%08X tid=%u\n",
             count, c->pc, caller, ra, start, end, target,
             (u32)c->r[7].lo, result, g_current_tid);
 }
