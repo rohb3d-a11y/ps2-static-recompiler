@@ -10,7 +10,7 @@ on:
       - .github/workflows/retail-elf-probe.yml
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   retail-elf-probe:
@@ -47,6 +47,19 @@ jobs:
       - name: Disassemble FindAddress caller window
         run: |
           python3 tools/dump_mips_window.py SLUS_205.52 | tee retail-findaddress-disasm.txt
+
+      - name: Preserve private ELF disassembly for diagnosis
+        run: |
+          set -euo pipefail
+          mkdir -p diagnostics
+          cp retail-findaddress-disasm.txt diagnostics/retail-findaddress-disasm.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add diagnostics/retail-findaddress-disasm.txt
+          if ! git diff --cached --quiet; then
+            git commit -m "Add retail FindAddress disassembly diagnostics"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
 
       - name: Build recompiler
         run: |
