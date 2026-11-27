@@ -2102,22 +2102,24 @@ static u32 ps2_normalize_kernel_alias(u32 addr) {
 }
 
 static const u8* ps2_find_word_bytes(const u8* data, size_t bytes, u32 target) {
-    /* Search the low byte with libc's optimized memchr, then verify only
-       aligned 32-bit candidates. This avoids a memcpy call for every word
-       when retail code repeatedly scans small kernel-memory windows. */
+    /* FindAddress compares both the literal target and EE kernel aliases.
+       KSEG0/KSEG1 and the EE mirrors share the same low byte, so memchr
+       remains an efficient candidate filter; normalize each aligned word
+       before rejecting it. */
     if (!data || bytes < 4u) return NULL;
     const u8 b0 = (u8)(target);
-    const u8 b1 = (u8)(target >> 8);
-    const u8 b2 = (u8)(target >> 16);
-    const u8 b3 = (u8)(target >> 24);
+    const u32 target_norm = ps2_normalize_kernel_alias(target);
     const u8* cursor = data;
     const u8* limit = data + bytes - 3u;
     while (cursor < limit) {
         const u8* hit = (const u8*)memchr(cursor, b0, (size_t)(limit - cursor));
         if (!hit) return NULL;
-        if ((((size_t)(hit - data)) & 3u) == 0u &&
-            hit[1] == b1 && hit[2] == b2 && hit[3] == b3)
-            return hit;
+        if ((((size_t)(hit - data)) & 3u) == 0u) {
+            u32 entry;
+            memcpy(&entry, hit, sizeof(entry));
+            if (entry == target || ps2_normalize_kernel_alias(entry) == target_norm)
+                return hit;
+        }
         cursor = hit + 1;
     }
     return NULL;
