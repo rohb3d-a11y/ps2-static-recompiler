@@ -3490,7 +3490,9 @@ static int run_build(const std::string& out_dir, const std::string& recomp_path,
 }
 
 static int run_exe(const std::string& out_dir, const std::string& elf_path,
-                   const std::string& iop_root, bool strict_runtime,
+                   const std::string& iop_root, const std::string& iop_bios,
+                   const std::vector<std::string>& iop_modules, u64 iop_steps,
+                   bool iop_trace, bool strict_runtime,
                    bool trace_syscalls, bool trace_exceptions, bool trace_mmio) {
 #ifdef _WIN32
     std::string exe_path = (fs::path(out_dir) / "ps2_runner.exe").string();
@@ -3503,6 +3505,10 @@ static int run_exe(const std::string& out_dir, const std::string& elf_path,
     if (trace_exceptions) run_cmd += " --trace-exceptions";
     if (trace_mmio) run_cmd += " --trace-mmio";
     if (!iop_root.empty()) run_cmd += " --iop-root " + shell_quote(iop_root);
+    if (!iop_bios.empty()) run_cmd += " --iop-bios " + shell_quote(iop_bios);
+    for (const auto& module : iop_modules) run_cmd += " --iop-module " + shell_quote(module);
+    if (iop_steps != 0u) run_cmd += " --iop-steps " + std::to_string(iop_steps);
+    if (iop_trace) run_cmd += " --iop-trace";
     std::cout << "Running    : " << run_cmd << "\n";
     return normalize_system_status(std::system(run_cmd.c_str()));
 }
@@ -3511,8 +3517,9 @@ static void interactive_shell(
     const Elf& elf, const std::map<u32, FuncSpan>& done, const std::map<std::string, int>& stats,
     const std::string& out_dir, const std::string& elf_path, const std::string& recomp_path,
     const std::string& c_path, const std::string& gs_path, bool use_d3d11,
-    const std::string& iop_root, bool strict_runtime,
-    bool trace_syscalls, bool trace_exceptions, bool trace_mmio
+    const std::string& iop_root, const std::string& iop_bios,
+    const std::vector<std::string>& iop_modules, u64 iop_steps, bool iop_trace,
+    bool strict_runtime, bool trace_syscalls, bool trace_exceptions, bool trace_mmio
 ) {
     std::cout << "\n[Interactive PS2 Recomp v16 Session]\n";
     std::cout << "Commands: summary | funcs | strings [filter] | unimpl | build | run | quit\n";
@@ -3554,7 +3561,8 @@ static void interactive_shell(
             run_build(out_dir, recomp_path, c_path, gs_path, use_d3d11);
         } else if (line == "run") {
             if (run_build(out_dir, recomp_path, c_path, gs_path, use_d3d11) == 0)
-                run_exe(out_dir, elf_path, iop_root, strict_runtime,
+                run_exe(out_dir, elf_path, iop_root, iop_bios, iop_modules,
+                        iop_steps, iop_trace, strict_runtime,
                         trace_syscalls, trace_exceptions, trace_mmio);
         } else {
             std::cout << "Unknown command.\n";
@@ -3563,7 +3571,10 @@ static void interactive_shell(
 }
 
 int main(int argc, char** argv) {
-    std::string elf_path, out_dir = "ps2_re_v13_out", iop_root;
+    std::string elf_path, out_dir = "ps2_re_v13_out", iop_root, iop_bios;
+    std::vector<std::string> iop_modules;
+    u64 iop_steps = 100000u;
+    bool iop_trace = false;
     bool do_build = false, do_run = false, do_interactive = false, use_d3d11 = false, strict_runtime = false;
     bool trace_syscalls = false, trace_exceptions = false, trace_mmio = false;
 
@@ -3578,13 +3589,26 @@ int main(int argc, char** argv) {
         else if (arg == "--trace-syscalls") trace_syscalls = true;
         else if (arg == "--trace-exceptions") trace_exceptions = true;
         else if (arg == "--trace-mmio") trace_mmio = true;
+        else if (arg == "--iop-trace") iop_trace = true;
         else if (arg == "--iop-root" && i + 1 < argc) iop_root = argv[++i];
+        else if (arg == "--iop-bios" && i + 1 < argc) iop_bios = argv[++i];
+        else if (arg == "--iop-module" && i + 1 < argc) iop_modules.emplace_back(argv[++i]);
+        else if (arg == "--iop-steps" && i + 1 < argc) {
+            char* parse_end = nullptr;
+            errno = 0;
+            unsigned long long value = std::strtoull(argv[++i], &parse_end, 0);
+            if (errno || !parse_end || *parse_end || value == 0u) {
+                std::cerr << "invalid IOP step budget\\n";
+                return 2;
+            }
+            iop_steps = (u64)value;
+        }
         else if (!arg.empty() && arg[0] == '-') { std::cerr << "unknown option: " << arg << "\n"; return 2; }
         else elf_path = arg;
     }
 
     if (elf_path.empty()) {
-        std::cerr << "usage: ps2_recomp_v16 <game.elf> [-o out_dir] [--d3d11] [--strict] [--trace-syscalls] [--trace-exceptions] [--trace-mmio] [--iop-root DIR] [--build] [--run] [--interactive]\n";
+        std::cerr << "usage: ps2_recomp_v16 <game.elf> [-o out_dir] [--d3d11] [--strict] [--trace-syscalls] [--trace-exceptions] [--trace-mmio] [--iop-root DIR] [--iop-bios BIOS] [--iop-module IRX] [--iop-steps N] [--iop-trace] [--build] [--run] [--interactive]\\n";
         return 2;
     }
 
@@ -3763,12 +3787,15 @@ int main(int argc, char** argv) {
     if (do_build) {
         if (run_build(out_dir, recomp_path, c_path, gs_path, use_d3d11) != 0) return 1;
         if (do_run) {
-            int rrc = run_exe(out_dir, elf_path, iop_root, strict_runtime,
+            int rrc = run_exe(out_dir, elf_path, iop_root, iop_bios, iop_modules,
+                             iop_steps, iop_trace, strict_runtime,
                              trace_syscalls, trace_exceptions, trace_mmio);
             if (!do_interactive) return rrc;
         }
     }
     if (do_interactive) interactive_shell(elf, done, stats, out_dir, elf_path, recomp_path, c_path, gs_path,
-                                          use_d3d11, iop_root, strict_runtime, trace_syscalls, trace_exceptions, trace_mmio);
+                                          use_d3d11, iop_root, iop_bios, iop_modules,
+                                          iop_steps, iop_trace, strict_runtime,
+                                          trace_syscalls, trace_exceptions, trace_mmio);
     return 0;
 }
