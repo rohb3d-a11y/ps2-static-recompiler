@@ -109,6 +109,7 @@ def main() -> int:
         mmio_run = run([mmio_runner, mmio_elf, "--trace-mmio"],
                        cwd=ROOT, capture=True)
         if "[trace:mmio] #1 read pc=00100008 addr=1000B000 width=32" not in mmio_run.stdout:
+            print("MMIO TRACE TEST OUTPUT:\\n" + mmio_run.stdout)
             raise SystemExit("unmapped MMIO trace omitted the correct address or width")
         if "traced-mmio=3" not in mmio_run.stdout:
             raise SystemExit("runtime summary did not count all unmapped MMIO polls")
