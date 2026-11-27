@@ -17,10 +17,10 @@ extern "C" {
 
 #define IOP_DMA_CHCR_DIR (1u << 0)
 #define IOP_DMA_CHCR_TTE (1u << 8)
-#define IOP_DMA_CHCR_MODE_MASK (3u << 9)
+#define IOP_DMA_CHCR_CO (1u << 9)
+#define IOP_DMA_CHCR_LI (1u << 10)
 #define IOP_DMA_CHCR_STR (1u << 24)
-#define IOP_DMA_CHCR_MODE_BURST (0u << 9)
-#define IOP_DMA_CHCR_MODE_CHAIN (3u << 9)
+#define IOP_DMA_CHCR_DIR (1u << 0)
 
 typedef int (*IOPDmaReadMemory)(void *opaque, uint32_t address,
                                 void *destination, size_t bytes);
@@ -38,6 +38,9 @@ typedef struct {
 typedef struct {
     uint32_t madr, bcr, chcr, tadr;
     uint32_t busy, error;
+    uint32_t remaining_words;
+    uint32_t tag_source, tag_irq, tag_end, tag_extra_pending;
+    uint8_t tag_extra[8];
 } IOPDmaChannel;
 
 typedef struct {
@@ -46,7 +49,7 @@ typedef struct {
     IOPDmaChannel sif0;
     IOPDmaChannel sif1;
     uint32_t dpcr2;
-    uint32_t dicr2;
+    uint32_t dicr, dicr2;
     uint32_t dmacen;
     uint32_t transfer_count;
     uint32_t error_count;
