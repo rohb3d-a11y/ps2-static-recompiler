@@ -444,7 +444,7 @@ static std::pair<u32, bool> scan_func(const Elf& elf, u32 start, const std::set<
 }
 
 // ------------------------------------------------------ instruction emission
-static bool emit_simple(u32 w, std::vector<std::string>& out_stmts) {
+static bool emit_simple(u32 w, u32 pc, std::vector<std::string>& out_stmts) {
     out_stmts.clear();
     if (w == 0) return true;
 
@@ -502,8 +502,8 @@ static bool emit_simple(u32 w, std::vector<std::string>& out_stmts) {
         if (fn == 0x0Fu) return true;
         if (fn == 0x28u) { wr(rd, "c->SA"); return true; } // MFSA
         if (fn == 0x29u) { out_stmts.push_back("c->SA = " + S + ";"); return true; } // MTSA
-        if (fn == 0x0Cu) { out_stmts.push_back("ps2_syscall(c);"); return true; }
-        if (fn == 0x0Du) { out_stmts.push_back("ps2_break(c);"); return true; }
+        if (fn == 0x0Cu) { out_stmts.push_back("c->pc = " + hex32(pc) + "u; ps2_syscall(c);"); return true; }
+        if (fn == 0x0Du) { out_stmts.push_back("c->pc = " + hex32(pc) + "u; ps2_break(c, " + hex32(w) + "u);"); return true; }
         if (fn == 0x11u) { out_stmts.push_back("c->HI = " + S + ";"); return true; }
         if (fn == 0x13u) { out_stmts.push_back("c->LO = " + S + ";"); return true; }
         if (fn == 0x18u) {
@@ -705,7 +705,7 @@ static bool emit_simple(u32 w, std::vector<std::string>& out_stmts) {
         }
         if (rs == 16) { // COP0 CO: ERET and selected privileged operations.
             if (fn == 0x18u) { // ERET: restore EPC/ErrorEPC and transfer control.
-                out_stmts.push_back("ps2_eret(c); return;");
+                out_stmts.push_back("c->pc = " + hex32(pc) + "u; ps2_eret(c); return;");
                 return true;
             }
             if (fn == 0x38u) { out_stmts.push_back("c->cop0[12] |= 1u;"); return true; } // EI
@@ -916,7 +916,7 @@ static std::string gen_function(
     };
 
     auto emit_or_unimpl = [&](u32 w, u32 pc, std::vector<std::string>& out) {
-        if (!emit_simple(w, out)) {
+        if (!emit_simple(w, pc, out)) {
             char key[64];
             u32 op = (w >> 26) & 63u;
             if (op == 0x1Cu) {
@@ -1149,6 +1149,7 @@ typedef struct Ctx {
     u32 fcr31;
     u32 cop0[32];           /* HLE CP0 register bank (not a full TLB model) */
     u32 cop0_cond;
+    u32 pc;                  /* current guest instruction PC for runtime diagnostics */
     R128 vf[32];            /* VU0 vector registers exposed through COP2 transfers */
     R128 vu_acc;            /* VU0 accumulator register */
     float vu_q;             /* VU0 Q scalar (reset to 1.0) */
@@ -1637,7 +1638,11 @@ void ps2_eret(Ctx* c);
 void ps2_vu0_call(Ctx* c, u32 word);
 u32 ps2_find_address(u32 start, u32 end, u32 target);
 void ps2_syscall(Ctx* c);
-void ps2_break(Ctx* c);
+void ps2_break(Ctx* c, u32 word);
+void ps2_runtime_set_trace(int syscalls, int exceptions, int mmio);
+u32 ps2_runtime_get_syscall_count(void);
+u32 ps2_runtime_get_exception_count(void);
+u32 ps2_runtime_get_mmio_trace_count(void);
 void ps2_unimpl(Ctx* c, u32 pc, u32 word);
 
 void gs_init(void);
@@ -1707,6 +1712,9 @@ static u32 g_main_stack_pointer = 0;
 static u32 g_heap_base = 0;
 static u32 g_heap_limit = 0x01F00000u;
 static u32 g_syscall_handlers[256];
+static int g_trace_syscalls = 0, g_trace_exceptions = 0, g_trace_mmio = 0;
+static u32 g_syscall_count = 0, g_exception_count = 0, g_mmio_trace_count = 0;
+#define PS2_TRACE_EVENT_LIMIT 512u
 
 #define IOP_FILE_SLOTS 32
 static FILE* g_iop_files[IOP_FILE_SLOTS];
@@ -1723,6 +1731,61 @@ static Ps2Thread g_threads[64];
 
 typedef struct { int count, max_count, used; } Ps2Sema;
 static Ps2Sema g_semas[64];
+
+void ps2_runtime_set_trace(int syscalls, int exceptions, int mmio) {
+    g_trace_syscalls = syscalls != 0;
+    g_trace_exceptions = exceptions != 0;
+    g_trace_mmio = mmio != 0;
+    g_syscall_count = 0;
+    g_exception_count = 0;
+    g_mmio_trace_count = 0;
+}
+u32 ps2_runtime_get_syscall_count(void) { return g_syscall_count; }
+u32 ps2_runtime_get_exception_count(void) { return g_exception_count; }
+u32 ps2_runtime_get_mmio_trace_count(void) { return g_mmio_trace_count; }
+
+static void ps2_trace_syscall(Ctx* c, s32 nr, u32 id, const char* phase) {
+    if (strcmp(phase, "enter") == 0) ++g_syscall_count;
+    if (!g_trace_syscalls) return;
+    if (g_syscall_count > PS2_TRACE_EVENT_LIMIT) {
+        if (g_syscall_count == PS2_TRACE_EVENT_LIMIT + 1u)
+            fprintf(stderr, "[trace:syscall] further events suppressed (counting continues)\n");
+        return;
+    }
+    fprintf(stderr,
+            "[trace:syscall] #%u %s pc=%08X nr=%d id=%u a0=%08X a1=%08X a2=%08X a3=%08X v0=%08X tid=%u\n",
+            g_syscall_count, phase, c->pc, nr, id,
+            (u32)c->r[4].lo, (u32)c->r[5].lo, (u32)c->r[6].lo,
+            (u32)c->r[7].lo, (u32)c->r[2].lo, g_current_tid);
+}
+
+static void ps2_trace_exception(const char* kind, Ctx* c, u32 pc, u32 word,
+                               u32 status, u32 epc, u32 target) {
+    ++g_exception_count;
+    if (!g_trace_exceptions) return;
+    if (g_exception_count > PS2_TRACE_EVENT_LIMIT) {
+        if (g_exception_count == PS2_TRACE_EVENT_LIMIT + 1u)
+            fprintf(stderr, "[trace:exception] further events suppressed (counting continues)\n");
+        return;
+    }
+    fprintf(stderr,
+            "[trace:exception] #%u %s pc=%08X word=%08X status=%08X epc=%08X target=%08X\n",
+            g_exception_count, kind, pc, word, status, epc, target);
+    (void)c;
+}
+
+static void ps2_trace_unmapped_mmio(const char* operation, u32 address, int size, u64 value) {
+    ++g_mmio_trace_count;
+    if (!g_trace_mmio) return;
+    if (g_mmio_trace_count > PS2_TRACE_EVENT_LIMIT) {
+        if (g_mmio_trace_count == PS2_TRACE_EVENT_LIMIT + 1u)
+            fprintf(stderr, "[trace:mmio] further unmapped accesses suppressed (counting continues)\n");
+        return;
+    }
+    fprintf(stderr, "[trace:mmio] #%u %s addr=%08X width=%d value=%016llX\n",
+            g_mmio_trace_count, operation, address, size * 8,
+            (unsigned long long)value);
+}
 
 static void ps2_runtime_error(const char* what, u32 a, u32 b) {
     static u32 emitted = 0;
@@ -1766,6 +1829,8 @@ void ps2_eret(Ctx* c) {
         c->cop0[12] = status & ~0x2u;
         target = c->cop0[14];
     }
+    ps2_trace_exception("ERET", c, c->pc, 0u, status,
+                        (status & 0x4u) ? c->cop0[30] : c->cop0[14], target);
     ps2_call(c, target);
 }
 
@@ -1783,13 +1848,14 @@ void ps2_vu0_call(Ctx* c, u32 word) {
 
 void ps2_unimpl(Ctx* c, u32 pc, u32 word) {
     ++g_unimpl_count;
+    ps2_trace_exception("UNIMPLEMENTED", c, pc, word, c->cop0[12], c->cop0[14], 0u);
     c->r[2].lo = 0;
     ps2_runtime_error("UNIMPLEMENTED instruction", pc, word);
 }
 
-void ps2_break(Ctx* c) {
-    (void)c;
-    ps2_runtime_error("BREAK exception", 0, 0);
+void ps2_break(Ctx* c, u32 word) {
+    ps2_trace_exception("BREAK", c, c->pc, word, c->cop0[12], c->cop0[14], 0u);
+    ps2_runtime_error("BREAK exception", c->pc, word);
 }
 
 unsigned ps2_runtime_get_unimplemented_count(void) { return g_unimpl_count; }
@@ -2129,11 +2195,13 @@ void ps2_syscall(Ctx* c) {
     u32 a0 = (u32)c->r[4].lo;
     u32 a1 = (u32)c->r[5].lo;
     s32 result = 0;
+    ps2_trace_syscall(c, nr, n, "enter");
 
     /* SetSyscall handlers are guest function pointers. Dispatch before built-ins,
        except for syscall 0x74 itself so a guest cannot recurse during registration. */
     if (n != 0x74u && n < 256u && g_syscall_handlers[n] != 0u) {
         ps2_call(c, g_syscall_handlers[n]);
+        ps2_trace_syscall(c, nr, n, "exit");
         return;
     }
 
@@ -2234,9 +2302,11 @@ void ps2_syscall(Ctx* c) {
     }
     default:
         ps2_syscall_unhandled(c, n);
+        ps2_trace_syscall(c, nr, n, "exit");
         return;
     }
     c->r[2].lo = (u64)(s64)result;
+    ps2_trace_syscall(c, nr, n, "exit");
 }
 
 static u32 d2_chcr, d2_madr, d2_qwc, d2_tadr;
@@ -2348,8 +2418,10 @@ u64 hw_read(u32 a, int size) {
     if (p >= 0x1000F180u && p < 0x1000F184u) return 0;
     ++g_hw_unmapped_count;
     if (g_strict_mode) ps2_runtime_error("unmapped hardware read", p, (u32)size);
+    u64 shadow_value = hw_shadow_read(p, size);
+    ps2_trace_unmapped_mmio("read", p, size, shadow_value);
     if (g_hw_unmapped_count <= 64) fprintf(stderr, "[hw] unmapped read%d 0x%08X (shadow fallback)\n", size * 8, p);
-    return hw_shadow_read(p, size);
+    return shadow_value;
 }
 
 void hw_write(u32 a, u64 v, int size) {
@@ -2415,6 +2487,7 @@ void hw_write(u32 a, u64 v, int size) {
     }
     ++g_hw_unmapped_count;
     if (g_strict_mode) ps2_runtime_error("unmapped hardware write", p, (u32)size);
+    ps2_trace_unmapped_mmio("write", p, size, v);
     hw_shadow_write(p, size, v);
     if (g_hw_unmapped_count <= 64) fprintf(stderr, "[hw] unmapped write%d 0x%08X = 0x%llX (shadowed)\n", size * 8, p, (unsigned long long)v);
 }
@@ -2583,15 +2656,27 @@ static int load_elf(const char* path, u32* entry) {
     return 1;
 }
 
+static int ps2_env_enabled(const char* name) {
+    const char* value = getenv(name);
+    return value && *value && strcmp(value, "0") != 0;
+}
+
 int main(int argc, char** argv) {
-    if (argc < 2) { fprintf(stderr, "usage: %s game.elf [--strict] [--iop-root DIR]\n", argv[0]); return 2; }
+    if (argc < 2) { fprintf(stderr, "usage: %s game.elf [--strict] [--iop-root DIR] [--trace-syscalls] [--trace-exceptions] [--trace-mmio]\n", argv[0]); return 2; }
     const char* elf_path = argv[1];
+    int trace_syscalls = ps2_env_enabled("PS2_TRACE_SYSCALLS");
+    int trace_exceptions = ps2_env_enabled("PS2_TRACE_EXCEPTIONS");
+    int trace_mmio = ps2_env_enabled("PS2_TRACE_MMIO");
     for (int i = 2; i < argc; ++i) {
         if (strcmp(argv[i], "--strict") == 0) g_strict_mode = 1;
+        else if (strcmp(argv[i], "--trace-syscalls") == 0) trace_syscalls = 1;
+        else if (strcmp(argv[i], "--trace-exceptions") == 0) trace_exceptions = 1;
+        else if (strcmp(argv[i], "--trace-mmio") == 0) trace_mmio = 1;
         else if (strcmp(argv[i], "--iop-root") == 0 && i + 1 < argc) {
             if (ps2_iop_set_root(argv[++i]) != 0) { fprintf(stderr, "invalid IOP root\n"); return 2; }
         } else { fprintf(stderr, "unknown runner option: %s\n", argv[i]); return 2; }
     }
+    ps2_runtime_set_trace(trace_syscalls, trace_exceptions, trace_mmio);
     const char* env_root = getenv("PS2_IOP_ROOT");
     if (env_root && *env_root) (void)ps2_iop_set_root(env_root);
     u32 entry = 0;
@@ -2607,8 +2692,9 @@ int main(int argc, char** argv) {
     if (!g_exit_requested) ps2_call(&c, entry);
     fprintf(stderr, "[ps2] final-v0=%016llX\n", (unsigned long long)c.r[2].lo);
     gs_shutdown();
-    fprintf(stderr, "[ps2] run finished: unimplemented=%u unmapped-mmio=%u strict=%d\n",
-            g_unimpl_count, g_hw_unmapped_count, g_strict_mode);
+    fprintf(stderr, "[ps2] run finished: unimplemented=%u unmapped-mmio=%u strict=%d syscalls=%u exceptions=%u traced-mmio=%u\n",
+            g_unimpl_count, g_hw_unmapped_count, g_strict_mode,
+            g_syscall_count, g_exception_count, g_mmio_trace_count);
     return 0;
 }
 #endif /* PS2_RUNTIME_NO_MAIN */
@@ -3106,7 +3192,8 @@ static int run_build(const std::string& out_dir, const std::string& recomp_path,
 }
 
 static int run_exe(const std::string& out_dir, const std::string& elf_path,
-                   const std::string& iop_root, bool strict_runtime) {
+                   const std::string& iop_root, bool strict_runtime,
+                   bool trace_syscalls, bool trace_exceptions, bool trace_mmio) {
 #ifdef _WIN32
     std::string exe_path = (fs::path(out_dir) / "ps2_runner.exe").string();
 #else
@@ -3114,6 +3201,9 @@ static int run_exe(const std::string& out_dir, const std::string& elf_path,
 #endif
     std::string run_cmd = shell_quote(exe_path) + " " + shell_quote(elf_path);
     if (strict_runtime) run_cmd += " --strict";
+    if (trace_syscalls) run_cmd += " --trace-syscalls";
+    if (trace_exceptions) run_cmd += " --trace-exceptions";
+    if (trace_mmio) run_cmd += " --trace-mmio";
     if (!iop_root.empty()) run_cmd += " --iop-root " + shell_quote(iop_root);
     std::cout << "Running    : " << run_cmd << "\n";
     return normalize_system_status(std::system(run_cmd.c_str()));
@@ -3123,7 +3213,8 @@ static void interactive_shell(
     const Elf& elf, const std::map<u32, FuncSpan>& done, const std::map<std::string, int>& stats,
     const std::string& out_dir, const std::string& elf_path, const std::string& recomp_path,
     const std::string& c_path, const std::string& gs_path, bool use_d3d11,
-    const std::string& iop_root, bool strict_runtime
+    const std::string& iop_root, bool strict_runtime,
+    bool trace_syscalls, bool trace_exceptions, bool trace_mmio
 ) {
     std::cout << "\n[Interactive PS2 Recomp v16 Session]\n";
     std::cout << "Commands: summary | funcs | strings [filter] | unimpl | build | run | quit\n";
@@ -3165,7 +3256,8 @@ static void interactive_shell(
             run_build(out_dir, recomp_path, c_path, gs_path, use_d3d11);
         } else if (line == "run") {
             if (run_build(out_dir, recomp_path, c_path, gs_path, use_d3d11) == 0)
-                run_exe(out_dir, elf_path, iop_root, strict_runtime);
+                run_exe(out_dir, elf_path, iop_root, strict_runtime,
+                        trace_syscalls, trace_exceptions, trace_mmio);
         } else {
             std::cout << "Unknown command.\n";
         }
@@ -3175,6 +3267,7 @@ static void interactive_shell(
 int main(int argc, char** argv) {
     std::string elf_path, out_dir = "ps2_re_v13_out", iop_root;
     bool do_build = false, do_run = false, do_interactive = false, use_d3d11 = false, strict_runtime = false;
+    bool trace_syscalls = false, trace_exceptions = false, trace_mmio = false;
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -3184,13 +3277,16 @@ int main(int argc, char** argv) {
         else if (arg == "--interactive" || arg == "-i") do_interactive = true;
         else if (arg == "--d3d11") use_d3d11 = true;
         else if (arg == "--strict") strict_runtime = true;
+        else if (arg == "--trace-syscalls") trace_syscalls = true;
+        else if (arg == "--trace-exceptions") trace_exceptions = true;
+        else if (arg == "--trace-mmio") trace_mmio = true;
         else if (arg == "--iop-root" && i + 1 < argc) iop_root = argv[++i];
         else if (!arg.empty() && arg[0] == '-') { std::cerr << "unknown option: " << arg << "\n"; return 2; }
         else elf_path = arg;
     }
 
     if (elf_path.empty()) {
-        std::cerr << "usage: ps2_recomp_v16 <game.elf> [-o out_dir] [--d3d11] [--strict] [--iop-root DIR] [--build] [--run] [--interactive]\n";
+        std::cerr << "usage: ps2_recomp_v16 <game.elf> [-o out_dir] [--d3d11] [--strict] [--trace-syscalls] [--trace-exceptions] [--trace-mmio] [--iop-root DIR] [--build] [--run] [--interactive]\n";
         return 2;
     }
 
@@ -3369,11 +3465,12 @@ int main(int argc, char** argv) {
     if (do_build) {
         if (run_build(out_dir, recomp_path, c_path, gs_path, use_d3d11) != 0) return 1;
         if (do_run) {
-            int rrc = run_exe(out_dir, elf_path, iop_root, strict_runtime);
+            int rrc = run_exe(out_dir, elf_path, iop_root, strict_runtime,
+                             trace_syscalls, trace_exceptions, trace_mmio);
             if (!do_interactive) return rrc;
         }
     }
     if (do_interactive) interactive_shell(elf, done, stats, out_dir, elf_path, recomp_path, c_path, gs_path,
-                                          use_d3d11, iop_root, strict_runtime);
+                                          use_d3d11, iop_root, strict_runtime, trace_syscalls, trace_exceptions, trace_mmio);
     return 0;
 }
