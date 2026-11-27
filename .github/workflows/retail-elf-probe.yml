@@ -17,13 +17,22 @@ jobs:
       - name: Download private ELF from Dropbox
         env:
           ELF_URL: ${{ secrets.VICE_CITY_ELF_URL }}
+          BIOS_URL: ${{ secrets.VICE_CITY_BIOS_URL }}
         run: |
           set -euo pipefail
           test -n "${ELF_URL}"
           curl --fail --location --silent --show-error \
             --retry 3 --retry-delay 2 "${ELF_URL}" -o SLUS_205.52
           test -s SLUS_205.52
-          ls -lh SLUS_205.52
+          if [ -n "${BIOS_URL}" ]; then
+            curl --fail --location --silent --show-error \
+              --retry 3 --retry-delay 2 "${BIOS_URL}" -o scph77001-us.bin
+            test -s scph77001-us.bin
+            echo "A private PS2 BIOS image was downloaded for this run."
+          else
+            echo "::warning::VICE_CITY_BIOS_URL is not configured; this probe will run without the PS2 BIOS/kernel."
+          fi
+          ls -lh SLUS_205.52 scph77001-us.bin 2>/dev/null || ls -lh SLUS_205.52
 
       - name: Validate retail ELF
         run: |
@@ -38,9 +47,13 @@ jobs:
         continue-on-error: true
         run: |
           set -o pipefail
+          run_args=(SLUS_205.52 -o vice_city_out --build --run \
+            --trace-syscalls --trace-exceptions --trace-mmio)
+          if [ -s scph77001-us.bin ]; then
+            run_args+=(--iop-bios scph77001-us.bin --iop-steps 1000000 --iop-trace)
+          fi
           timeout --signal=INT --kill-after=5s 300s \
-            ./ps2_recomp_v16 SLUS_205.52 -o vice_city_out --build --run \
-              --trace-syscalls --trace-exceptions --trace-mmio \
+            ./ps2_recomp_v16 "${run_args[@]}" \
               2>&1 | tee retail-elf-trace.log
 
       - name: Upload diagnostics (never upload the game ELF)
