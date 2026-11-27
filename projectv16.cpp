@@ -2479,6 +2479,14 @@ u64 hw_read(u32 a, int size) {
     }
     if (ps2_mem_span(a, (u32)size, &mem)) { memcpy(&v, mem, (size_t)size); return v; }
     u32 p = PS2_PHYS(a);
+    if (p >= EE_DMA_D5_CHCR && p <= EE_DMA_D5_TADR + 4u)
+        return ps2_ee_sif_dma_read(p, size, EE_DMA_D5_CHCR);
+    if (p >= EE_DMA_D6_CHCR && p <= EE_DMA_D6_TADR + 4u)
+        return ps2_ee_sif_dma_read(p, size, EE_DMA_D6_CHCR);
+    if (p >= EE_DMA_D_CTRL && p < EE_DMA_D_CTRL + 4u)
+        return mmio_read32_part(EE_DMA_D_CTRL, p, size, g_ee_d_ctrl);
+    if (p >= EE_DMA_D_STAT && p < EE_DMA_D_STAT + 4u)
+        return mmio_read32_part(EE_DMA_D_STAT, p, size, g_ee_d_stat);
     if (p >= SIF_EE_REG_BASE && p <= SIF_EE_REG_BASE + SIF_REG_BD6) {
         u32 base = SIF_EE_REG_BASE + ((p - SIF_EE_REG_BASE) & ~3u);
         u32 value = sif_read_ee_reg(&g_sif, base);
@@ -2532,6 +2540,24 @@ void hw_write(u32 a, u64 v, int size) {
     }
     if (ps2_mem_span(a, (u32)size, &mem)) { memcpy(mem, &v, (size_t)size); return; }
     u32 p = PS2_PHYS(a);
+    if (p >= EE_DMA_D5_CHCR && p <= EE_DMA_D5_TADR + 4u) {
+        ps2_ee_sif_dma_write(p, v, size, EE_DMA_D5_CHCR);
+        return;
+    }
+    if (p >= EE_DMA_D6_CHCR && p <= EE_DMA_D6_TADR + 4u) {
+        ps2_ee_sif_dma_write(p, v, size, EE_DMA_D6_CHCR);
+        return;
+    }
+    if (p >= EE_DMA_D_CTRL && p < EE_DMA_D_CTRL + 4u) {
+        g_ee_d_ctrl = mmio_merge32_part(EE_DMA_D_CTRL, p, size, g_ee_d_ctrl, v);
+        return;
+    }
+    if (p >= EE_DMA_D_STAT && p < EE_DMA_D_STAT + 4u) {
+        u32 written = (u32)mmio_lane_value(p, size, v);
+        g_ee_d_stat &= ~(written & 0x000003FFu); /* Channel status bits: write-one-to-clear. */
+        g_ee_d_stat ^= (written & 0x03FF0000u); /* Channel masks toggle when written as one. */
+        return;
+    }
     if (p >= SIF_EE_REG_BASE && p <= SIF_EE_REG_BASE + SIF_REG_BD6) {
         u32 base = SIF_EE_REG_BASE + ((p - SIF_EE_REG_BASE) & ~3u);
         u32 oldv = sif_read_ee_reg(&g_sif, base);
@@ -2905,6 +2931,7 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
         u32 pc = g_iop_cpu.pc;
         IOPStepResult result = iop_cpu_step(&g_iop_cpu);
         iop_dma_service(&g_iop_dma);
+        ps2_ee_sif_dma_service();
         ++executed;
         if (result == IOP_STEP_OK) continue;
         if (result == IOP_STEP_EXCEPTION) {
@@ -3106,6 +3133,7 @@ int main(int argc, char** argv) {
     ps2_vu0_runtime_init();
     gs_init();
     if (!g_exit_requested) ps2_call(&c, entry);
+    ps2_ee_sif_dma_service();
     if (g_iop_initialized) ps2_iop_run_steps(iop_step_budget, "post-ee");
     fprintf(stderr, "[ps2] final-v0=%016llX\\n", (unsigned long long)c.r[2].lo);
     gs_shutdown();
