@@ -2,6 +2,12 @@ name: Retail PS2 ELF probe
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - work/ps2-retail-input-validation
+    paths:
+      - projectv16.cpp
+      - .github/workflows/retail-elf-probe.yml
 
 permissions:
   contents: read
@@ -52,7 +58,7 @@ jobs:
           if [ -s scph77001-us.bin ]; then
             run_args+=(--iop-bios scph77001-us.bin --iop-steps 1000000 --iop-trace)
           fi
-          timeout --signal=INT --kill-after=5s 300s \
+          timeout --signal=INT --kill-after=5s 1500s \
             ./ps2_recomp_v16 "${run_args[@]}" \
               2>&1 | tee retail-elf-trace.log
 
