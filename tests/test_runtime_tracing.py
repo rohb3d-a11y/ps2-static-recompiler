@@ -69,7 +69,7 @@ def main() -> int:
             0x35080020,  # ori t0,t0,0x20
             0x40887000,  # mtc0 t0,EPC
             0x42000018,  # eret
-            0x03E00008, 0,  # return if the old path is accidentally reached
+            0x0C400008, 0,  # dead-after-ERET JAL roots target 0x00100020 for the recompiler
             0, 0,
             0x2402002A,  # target: v0=42
             0x03E00008, 0,
