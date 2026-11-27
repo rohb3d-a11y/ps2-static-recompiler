@@ -1693,6 +1693,7 @@ static const char* RUNTIME_C = R"(#include "ps2_runtime.h"
 #include "sif.h"
 #include "iop_cpu.h"
 #include "iop_elf.h"
+#include "iop_dma.h"
 #include "vu0_micro.c"
 #include "vif0.c"
 #include "dma0.c"
@@ -1702,6 +1703,7 @@ static const char* RUNTIME_C = R"(#include "ps2_runtime.h"
 #include "sif.c"
 #include "iop_cpu.c"
 #include "iop_elf.c"
+#include "iop_dma.c"
 u8 ps2_ram[PS2_RAM_SIZE];
 static DMA0State g_dma0;
 static VU0State g_vu0;
@@ -1711,6 +1713,7 @@ static VU1State g_vu1;
 static VIF1State g_vif1;
 static SIFState g_sif;
 static IOPCPU g_iop_cpu;
+static IOPDMAState g_iop_dma;
 static u8* g_iop_bios = NULL;
 static size_t g_iop_bios_size = 0u;
 static int g_iop_initialized = 0;
@@ -2689,29 +2692,58 @@ int ps2_iop_close(int fd) {
     int rc = fclose(g_iop_files[fd - 3]); g_iop_files[fd - 3] = NULL; return rc == 0 ? 0 : -1;
 }
 
+static u32 ps2_iop_physical_bus_address(u32 address) {
+    if (address >= 0x80000000u && address < 0xC0000000u)
+        return address & 0x1FFFFFFFu;
+    return address;
+}
+
+static int ps2_iop_dma_read_memory(void* opaque, u32 address, void* destination, size_t bytes) {
+    (void)opaque;
+    u32 physical = ps2_iop_physical_bus_address(address);
+    if (!destination || (u64)physical + bytes > sizeof(g_sif.iop_ram)) return 0;
+    memcpy(destination, g_sif.iop_ram + physical, bytes);
+    return 1;
+}
+static int ps2_iop_dma_write_memory(void* opaque, u32 address, const void* source, size_t bytes) {
+    (void)opaque;
+    u32 physical = ps2_iop_physical_bus_address(address);
+    if (!source || (u64)physical + bytes > sizeof(g_sif.iop_ram)) return 0;
+    memcpy(g_sif.iop_ram + physical, source, bytes);
+    return 1;
+}
+static void ps2_iop_dma_raise_irq(void* opaque, u32 source_mask) {
+    (void)opaque;
+    iop_cpu_set_irq(&g_iop_cpu, source_mask);
+}
+
 static int ps2_iop_bus_read(void* opaque, u32 address, unsigned width, u32* value) {
     (void)opaque;
     if (!value) return 0;
-    if (address >= SIF_IOP_REG_BASE && address <= SIF_IOP_REG_BASE + SIF_REG_BD6) {
-        u32 base = SIF_IOP_REG_BASE + ((address - SIF_IOP_REG_BASE) & ~3u);
+    u32 physical = ps2_iop_physical_bus_address(address);
+    if (physical >= SIF_IOP_REG_BASE && physical <= SIF_IOP_REG_BASE + SIF_REG_BD6) {
+        u32 base = SIF_IOP_REG_BASE + ((physical - SIF_IOP_REG_BASE) & ~3u);
         u32 reg = sif_read_iop_reg(&g_sif, base);
-        *value = (u32)mmio_read32_part(base, address, (int)width, reg);
+        *value = (u32)mmio_read32_part(base, physical, (int)width, reg);
         return 1;
     }
+    if (iop_dma_read_register(&g_iop_dma, physical, width, value)) return 1;
     return 0;
 }
 
 static int ps2_iop_bus_write(void* opaque, u32 address, unsigned width, u32 value) {
     (void)opaque;
-    if (address >= SIF_IOP_REG_BASE && address <= SIF_IOP_REG_BASE + SIF_REG_BD6) {
-        u32 base = SIF_IOP_REG_BASE + ((address - SIF_IOP_REG_BASE) & ~3u);
+    u32 physical = ps2_iop_physical_bus_address(address);
+    if (physical >= SIF_IOP_REG_BASE && physical <= SIF_IOP_REG_BASE + SIF_REG_BD6) {
+        u32 base = SIF_IOP_REG_BASE + ((physical - SIF_IOP_REG_BASE) & ~3u);
         u32 oldv = sif_read_iop_reg(&g_sif, base);
         u32 offset = base - SIF_IOP_REG_BASE;
         u32 written = (offset == SIF_REG_MSFLAG || offset == SIF_REG_SMFLAG)
-            ? mmio_lane_value(address, (int)width, value)
-            : mmio_merge32_part(base, address, (int)width, oldv, value);
+            ? mmio_lane_value(physical, (int)width, value)
+            : mmio_merge32_part(base, physical, (int)width, oldv, value);
         return sif_write_iop_reg(&g_sif, base, written) == SIF_OK;
     }
+    if (iop_dma_write_register(&g_iop_dma, physical, width, value)) return 1;
     return 0;
 }
 
@@ -2758,6 +2790,12 @@ int ps2_iop_boot(const char* bios_path) {
     bus.write = ps2_iop_bus_write;
     iop_cpu_init(&g_iop_cpu, g_sif.iop_ram, sizeof(g_sif.iop_ram),
                  g_iop_bios, g_iop_bios_size, &bus);
+    IOPDmaBus dma_bus;
+    dma_bus.opaque = NULL;
+    dma_bus.read_memory = ps2_iop_dma_read_memory;
+    dma_bus.write_memory = ps2_iop_dma_write_memory;
+    dma_bus.raise_irq = ps2_iop_dma_raise_irq;
+    iop_dma_init(&g_iop_dma, &g_sif, &dma_bus);
     g_iop_initialized = 1;
     fprintf(stderr, "[iop] BIOS loaded: %zu bytes, reset PC=%08X\\n",
             g_iop_bios_size, g_iop_cpu.pc);
@@ -2771,6 +2809,7 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
     while (executed < instruction_budget) {
         u32 pc = g_iop_cpu.pc;
         IOPStepResult result = iop_cpu_step(&g_iop_cpu);
+        iop_dma_service(&g_iop_dma);
         ++executed;
         if (result == IOP_STEP_OK) continue;
         if (result == IOP_STEP_EXCEPTION) {
@@ -3684,7 +3723,7 @@ int main(int argc, char** argv) {
     { std::ofstream f(gs_path, std::ios::binary); f << GS_D3D11_CPP; }
     {
         const fs::path source_dir = fs::path(__FILE__).parent_path() / "vu0_micro";
-        for (const char* name : {"dma0.h", "dma0.c", "vif0.h", "vif0.c", "vu0_micro.h", "vu0_micro.c", "vu1_core.h", "vu1_core.c", "vif1.h", "vif1.c", "dma1.h", "dma1.c", "sif.h", "sif.c", "iop_cpu.h", "iop_cpu.c", "iop_elf.h", "iop_elf.c"}) {
+        for (const char* name : {"dma0.h", "dma0.c", "vif0.h", "vif0.c", "vu0_micro.h", "vu0_micro.c", "vu1_core.h", "vu1_core.c", "vif1.h", "vif1.c", "dma1.h", "dma1.c", "sif.h", "sif.c", "iop_cpu.h", "iop_cpu.c", "iop_elf.h", "iop_elf.c", "iop_dma.h", "iop_dma.c"}) {
             const fs::path src = source_dir / name;
             const fs::path dst = fs::path(out_dir) / name;
             if (!fs::exists(src)) throw std::runtime_error("missing PS2 coprocessor runtime module: " + src.string());
