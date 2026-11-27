@@ -82,7 +82,6 @@ def main() -> int:
              *generated_sources(eret_out), "-lm", "-o", eret_runner], cwd=ROOT)
         eret_run = run([eret_runner, eret_elf, "--trace-exceptions"],
                        cwd=ROOT, capture=True)
-        print("ERET TRACE TEST OUTPUT:\\n" + eret_run.stdout)
         if "[trace:exception] #1 ERET pc=0100000C" not in eret_run.stdout:
             raise SystemExit("ERET trace omitted the correct source PC")
         if "target=01000020" not in eret_run.stdout or "final-v0=000000000000002A" not in eret_run.stdout:
@@ -95,7 +94,11 @@ def main() -> int:
         make_elf([
             0x3C081001,  # lui t0,0x1001
             0x2508B000,  # addiu t0,t0,-0x5000 => 0x1000B000
-            0x8D090000,  # lw t1,0(t0)
+            0x240A0003,  # addiu t2,zero,3
+            0x8D090000,  # polling read t1,0(t0)
+            0x254AFFFF,  # addiu t2,t2,-1
+            0x1540FFFD,  # bne t2,zero,-3 => repeat the MMIO read
+            0,
             0x03E00008, 0,
         ], mmio_elf)
         mmio_out = work / "mmio_out"
@@ -107,8 +110,10 @@ def main() -> int:
                        cwd=ROOT, capture=True)
         if "[trace:mmio] #1 read pc=00100008 addr=1000B000 width=32" not in mmio_run.stdout:
             raise SystemExit("unmapped MMIO trace omitted the correct address or width")
-        if "traced-mmio=1" not in mmio_run.stdout:
-            raise SystemExit("runtime summary did not count unmapped MMIO")
+        if "traced-mmio=3" not in mmio_run.stdout:
+            raise SystemExit("runtime summary did not count all unmapped MMIO polls")
+        if "[trace:mmio-hot] pc=0010000C addr=1000B000 op=read width=32 repeats=3" not in mmio_run.stdout:
+            raise SystemExit("MMIO poll hotspot summary did not identify the repeated read")
 
     print("Runtime syscall/ERET/MMIO trace tests: PASS")
     return 0
