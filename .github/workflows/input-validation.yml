@@ -14,6 +14,7 @@ on:
       - "vu0_micro/iop_elf.c"
       - "vu0_micro/iop_elf.h"
       - "tests/iop_elf_harness.c"
+      - "tools/iop_bios_probe.c"
       - ".github/workflows/input-validation.yml"
   pull_request:
     paths:
@@ -28,6 +29,7 @@ on:
       - "vu0_micro/iop_elf.c"
       - "vu0_micro/iop_elf.h"
       - "tests/iop_elf_harness.c"
+      - "tools/iop_bios_probe.c"
       - ".github/workflows/input-validation.yml"
 
 jobs:
@@ -52,5 +54,8 @@ jobs:
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror tests/iop_elf_harness.c vu0_micro/iop_elf.c -o /tmp/iop_elf_harness
           /tmp/iop_elf_harness
+      - name: Build bounded IOP BIOS probe utility
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror tools/iop_bios_probe.c vu0_micro/iop_cpu.c vu0_micro/sif.c -o /tmp/iop_bios_probe
       - name: Check command-line interface
         run: python3 tools/validate_ps2_inputs.py --help
