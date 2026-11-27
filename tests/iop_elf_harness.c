@@ -169,10 +169,63 @@ static void test_rejects_bad_machine_and_truncated_elf(void) {
         NULL, NULL, &image) == IOP_ELF_ERR_ARGUMENT);
 }
 
+
+static void test_irx_import_export_linking(void) {
+    uint8_t *ram = (uint8_t *)calloc(1, TEST_IOP_RAM_SIZE);
+    IOPElfImage exporter, importer;
+    IOPIrxRegistry registry;
+    assert(ram != NULL);
+    memset(&registry, 0, sizeof(registry));
+
+    /* IRX export table: sysmem v1.02 exports ordinal 0 at 0x00050100. */
+    put32(ram + 0x30000u, 0x41C00000u);
+    put32(ram + 0x30004u, 0u);
+    put16(ram + 0x30008u, 0x0102u);
+    put16(ram + 0x3000Au, 0u);
+    memcpy(ram + 0x3000Cu, "sysmem", 6u);
+    put32(ram + 0x30014u, 0x00050100u);
+    put32(ram + 0x30018u, 0u);
+    memset(&exporter, 0, sizeof(exporter));
+    exporter.load_begin = 0x30000u;
+    exporter.load_end = 0x3001Cu;
+    assert(iop_irx_register_exports(ram, TEST_IOP_RAM_SIZE,
+        &exporter, &registry) == IOP_ELF_OK);
+    assert(registry.count == 1u);
+    assert(strcmp(registry.modules[0].name, "sysmem") == 0);
+    assert(registry.modules[0].function_count == 1u);
+    assert(registry.modules[0].functions[0] == 0x00050100u);
+
+    /* Import table requests sysmem v1.01 ordinal 0; loadcore replaces jr/ordinal. */
+    put32(ram + 0x30100u, 0x41E00000u);
+    put32(ram + 0x30104u, 0u);
+    put16(ram + 0x30108u, 0x0101u);
+    put16(ram + 0x3010Au, 0u);
+    memcpy(ram + 0x3010Cu, "sysmem", 6u);
+    put32(ram + 0x30114u, 0x03E00008u);
+    put32(ram + 0x30118u, 0x24000000u);
+    put32(ram + 0x3011Cu, 0u);
+    put32(ram + 0x30120u, 0u);
+    memset(&importer, 0, sizeof(importer));
+    importer.load_begin = 0x30100u;
+    importer.load_end = 0x30124u;
+    assert(iop_irx_resolve_imports(ram, TEST_IOP_RAM_SIZE,
+        &importer, &registry) == IOP_ELF_OK);
+    assert(get32(ram + 0x30114u) ==
+        (0x08000000u | ((0x00050100u >> 2) & 0x03FFFFFFu)));
+    assert(get32(ram + 0x30118u) == 0u);
+
+    /* A missing module is reported rather than leaving the import stub live. */
+    put16(ram + 0x30108u, 0x0200u);
+    assert(iop_irx_resolve_imports(ram, TEST_IOP_RAM_SIZE,
+        &importer, &registry) == IOP_ELF_ERR_UNDEFINED_SYMBOL);
+    free(ram);
+}
+
 int main(void) {
     test_et_rel_sections_and_mips_relocations();
     test_et_exec_segments_and_bss();
     test_rejects_bad_machine_and_truncated_elf();
+    test_irx_import_export_linking();
     puts("IOP ELF/IRX-style loader tests: PASS");
     return 0;
 }
