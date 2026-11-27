@@ -1,0 +1,72 @@
+#include "ps2_runtime.h"
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+extern uint8_t ps2_ram[];
+
+static int iop_write(uint32_t address, uint32_t value) {
+    return ps2_runtime_iop_dma_test_write(address, value);
+}
+static int iop_read(uint32_t address, uint32_t *value) {
+    return ps2_runtime_iop_dma_test_read(address, value);
+}
+static int equal_bytes(const uint8_t *a, const uint8_t *b, size_t n) {
+    return memcmp(a, b, n) == 0;
+}
+
+int main(void) {
+    const uint32_t dpcr2 = 0x1F801570u;
+    const uint32_t d9 = 0x1F801520u;
+    const uint32_t d10 = 0x1F801530u;
+    const uint32_t ee_sif0 = 0x1000C000u;
+    const uint32_t ee_sif1 = 0x1000C400u;
+    const uint8_t ee_to_iop[16] = {
+        0x10,0x21,0x32,0x43,0x54,0x65,0x76,0x87,
+        0x98,0xA9,0xBA,0xCB,0xDC,0xED,0xFE,0x0F
+    };
+    const uint8_t iop_to_ee[16] = {
+        0xF0,0xE1,0xD2,0xC3,0xB4,0xA5,0x96,0x87,
+        0x78,0x69,0x5A,0x4B,0x3C,0x2D,0x1E,0x0F
+    };
+    uint8_t *iop_ram;
+    uint32_t reg = 0;
+
+    ps2_runtime_sif_dma_test_init();
+    iop_ram = ps2_runtime_iop_ram_test_ptr();
+    if (!iop_ram) return 1;
+    if (!iop_write(dpcr2, 0x0000FF00u)) return 2;
+
+    /* EE -> SIF1 FIFO -> IOP DMA channel 10 -> IOP RAM. */
+    memcpy(ps2_ram + 0x4000u, ee_to_iop, sizeof(ee_to_iop));
+    if (!iop_write(d10 + 0x00u, 0x1000u) ||
+        !iop_write(d10 + 0x04u, 4u) ||
+        !iop_write(d10 + 0x08u, 1u << 24)) return 3;
+    hw_write(ee_sif1 + 0x10u, 0x4000u, 4);
+    hw_write(ee_sif1 + 0x20u, 1u, 4);
+    hw_write(ee_sif1, 0x100u, 4);
+    if (!equal_bytes(iop_ram + 0x1000u, ee_to_iop, sizeof(ee_to_iop))) {
+        fputs("EE->IOP SIF1 payload mismatch\n", stderr);
+        return 4;
+    }
+    if (!iop_read(d10 + 0x08u, &reg) || (reg & (1u << 24))) return 5;
+    if (hw_read(ee_sif1, 4) & 0x100u) return 6;
+
+    /* IOP DMA channel 9 -> SIF0 FIFO -> EE DMA channel 5 -> EE RAM. */
+    memcpy(iop_ram + 0x2000u, iop_to_ee, sizeof(iop_to_ee));
+    if (!iop_write(d9 + 0x00u, 0x2000u) ||
+        !iop_write(d9 + 0x04u, 4u) ||
+        !iop_write(d9 + 0x08u, (1u << 24) | 1u)) return 7;
+    hw_write(ee_sif0 + 0x10u, 0x6000u, 4);
+    hw_write(ee_sif0 + 0x20u, 1u, 4);
+    hw_write(ee_sif0, 0x100u, 4);
+    if (!equal_bytes(ps2_ram + 0x6000u, iop_to_ee, sizeof(iop_to_ee))) {
+        fputs("IOP->EE SIF0 payload mismatch\n", stderr);
+        return 8;
+    }
+    if (!iop_read(d9 + 0x08u, &reg) || (reg & (1u << 24))) return 9;
+    if (hw_read(ee_sif0, 4) & 0x100u) return 10;
+
+    puts("Runtime EE<->IOP SIF0/SIF1 DMA payload and completion: PASS");
+    return 0;
+}
