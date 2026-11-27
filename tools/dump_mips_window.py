@@ -55,3 +55,18 @@ def dump(center, before=24, after=24):
         print(f"{mark} 0x{pc:08X}: {w:08X}  {dis(w,pc)}")
 for t in targets:
     dump(t, before=48, after=48)
+
+# Find every direct JAL that enters the syscall-0x83 wrapper at 0x0011BCD0.
+print("\\n=== Direct callers of the FindAddress syscall wrapper ===")
+seen = set()
+for lo, hi, file_off in segments:
+    for pc in range(lo, hi - 3, 4):
+        off = file_off + pc - lo
+        word = struct.unpack_from("<I", data, off)[0]
+        if (word >> 26) != 3:
+            continue
+        target = (((pc + 4) & 0xF0000000) | ((word & 0x03FFFFFF) << 2)) & 0xFFFFFFFF
+        if target == 0x0011BCD0 and pc not in seen:
+            seen.add(pc)
+            print(f"JAL caller at 0x{pc:08X}")
+            dump(pc, before=32, after=64)
