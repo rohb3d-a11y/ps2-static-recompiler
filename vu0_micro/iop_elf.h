@@ -10,9 +10,9 @@ extern "C" {
 
 #define IOP_ELF_MAX_SECTIONS 256u
 #define IOP_ELF_ET_REL 1u
-#defineIOP_ELF_ET_EXEC 2u
+#define IOP_ELF_ET_EXEC 2u
 #define IOP_ELF_ET_IRX 0xFF80u
-#define IOP_ELF_SHT_I OPMOD 0x70000080u
+#define IOP_ELF_SHT_IOPMOD 0x70000080u
 #define IOP_ELF_MACHINE_MIPS 8u
 
 typedef int (*IOPElfResolveSymbol)(void *opaque, const char *name,
