@@ -1767,13 +1767,13 @@ static void ps2_trace_mmio_hotspots(void) {
             if (!best || candidate->count > best->count) best = candidate;
         }
         if (!best) break;
-        fprintf(stderr, "[trace:mmio-hot] pc=%08X addr=%08X op=%s width=%d repeats=%u\\n",
+        fprintf(stderr, "[trace:mmio-hot] pc=%08X addr=%08X op=%s width=%d repeats=%u\n",
                 best->pc, best->address, best->is_write ? "write" : "read",
                 best->width, best->count);
         best->used = 0;
         ++emitted;
     }
-    if (!emitted) fprintf(stderr, "[trace:mmio-hot] no repeated unmapped MMIO accesses\\n");
+    if (!emitted) fprintf(stderr, "[trace:mmio-hot] no repeated unmapped MMIO accesses\n");
 }
 
 static void ps2_trace_syscall(Ctx* c, s32 nr, u32 id, const char* phase) {
