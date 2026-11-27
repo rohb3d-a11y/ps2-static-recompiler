@@ -1,0 +1,15 @@
+# Unsupported instruction-site analysis
+
+- Report: `re_report.txt`
+- Unsupported report entries: **0**
+- Unique (PC, word, opcode) sites: **0**
+
+| PC | Instruction word | Primary opcode | Report entries | rs | rt | rd | sa | funct |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+
+## Opcode totals
+
+
+## Interpretation
+
+This script reports raw fields only. It does not claim that an unsupported instruction is safe to emulate, nor does it infer microprogram semantics. Repeated report entries at one PC can arise because the same instruction is included in multiple discovered function spans.
