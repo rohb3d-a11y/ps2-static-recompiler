@@ -1,3 +1,6 @@
+  Repeated (PC, address, direction, width) combinations are summarized as
+  `[trace:mmio-hot]` at exit, which helps identify polling loops without flooding
+  the log. This only identifies repeated unmapped accesses, not their hardware meaning.
 # PS2 Static Recompiler v16.24-dev — VU1 execution subset + VIF1/DMA1 bridge
 
 This development build extends the partial VU0 micro-interpreter with DIV/SQRT/RSQRT Q operations, WAITQ latency waiting, a first set of clip/status/MAC flag instructions, VCLIP clip-history updates, Lower MOVE/MR32/MFIR/MTIR transfers, OPMSUB, OPMULA, fixed-point conversions, ACC-destination operations, and additional Upper-pipeline coverage. It continues the v16 translator/runtime line with DMA0/VIF0 integration and bounded VU0 micro-calls. It is not a complete PS2 emulator or a claim of full Vice City compatibility.
