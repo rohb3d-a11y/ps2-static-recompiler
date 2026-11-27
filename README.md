@@ -84,9 +84,28 @@ The suite builds VU0/VU1/VIF0/VIF1/DMA0/DMA1 harnesses with AddressSanitizer and
 
 This is a **real, tested execution subset**, not complete hardware emulation. VU1 does not yet implement every Upper/Lower opcode or cycle-exact dual-pipeline hazards, exact EFU rounding/exception behavior, or the full set of flags and branch edge cases. VIF1 stop/stall/interrupt and path arbitration behavior are incomplete. DMA1 is missing complete DMAC D_STAT/INTC integration, backpressure/arbitration and exact timing. The runtime integration test uses the `PS2_NO_GS` stub for the transfer harness; actual rendered XGKICK output on a real D3D11 device is not verified.
 
+## SIF / IOP HLE groundwork
+
+- Added a 2 MiB IOP RAM backing store with the EE-visible IOP RAM alias at
+  `0x1C000000`.
+- Added the EE/IOP SIF mailbox register model for MSCOM, SMCOM, MSFLAG,
+  SMFLAG, CTRL and BD6, including the directional flag set/acknowledge behavior.
+- Added a bounded synchronous SIF DMA descriptor-copy API. It validates every
+  descriptor before mutating IOP RAM, supports EE cached/uncached RAM aliases,
+  tracks completion IDs, and rejects out-of-range transfers.
+- The SIF unit harness covers mailbox flag handshakes, IOP RAM aliases,
+  successful DMA copies, transfer completion, and atomic rejection of malformed
+  descriptor lists. Both the standalone SIF harness and generated-runtime
+  compile/trace CI pass.
+
+This is only the SIF memory/register and synchronous transfer foundation.
+It does not yet emulate the EE/IOP DMA FIFOs, channel 5/6/7 tag scheduling,
+DICR/DICR2 interrupt delivery, IOP CPU execution, SIFCMD/SIFRPC servers,
+CDVD/DEV9/SIO2/SPU2 devices, or BIOS IRX module loading.
+
 ## Important limitations
 
-- BIOS/kernel integration and a full PS2 boot path are not implemented.
+- BIOS/kernel execution and a full PS2 boot path are not implemented.
 - The Vice City title screen has not been reached in a verified run; no actual game boot or gameplay is claimed.
 - Passing synthetic tests validates only the tested instruction/device subsets, not all retail microprograms or hardware behavior.
 - The BIOS is not bundled. The game split archive has not been downloaded and extracted in this workspace.
@@ -147,8 +166,9 @@ callbacks, selected interrupt mask calls, a limited thread/semaphore table,
 `FindAddress`, and a sandboxed host-file bridge for IOP-style paths. Thread
 context switching and blocking `StartThread`/`WaitSema`/sleep/wakeup semantics
 are not implemented; unsupported requests return `-ENOSYS` rather than
-pretending a thread was scheduled. SIF/IOP boot readiness and CDVD module
-loading still need to be implemented from observed retail traces.
+pretending a thread was scheduled. SIF/IOP boot readiness, IOP CPU execution, SIF DMA FIFO/interrupt semantics,
+SIFCMD/SIFRPC, and CDVD module loading still need to be implemented from
+observed retail traces.
 
 A focused end-to-end CI test builds synthetic ELF fixtures and verifies syscall
 PC/number logging, dynamic ERET target logging, and an unmapped MMIO load's
