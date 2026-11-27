@@ -1985,7 +1985,7 @@ u32 ps2_find_address(u32 start, u32 end, u32 target) {
                 for (u64 phys = gap_cursor; phys + 4u <= gap_end; phys += 4u) {
                     u32 entry = 0;
                     memcpy(&entry, ps2_ram + (size_t)phys, sizeof(entry));
-                    if (entry == target)
+                    if (entry == target || ps2_normalize_kernel_alias(entry) == ps2_normalize_kernel_alias(target))
                         return (u32)(regions[r].begin + phys - regions[r].phys_begin);
                 }
             }
@@ -1995,7 +1995,7 @@ u32 ps2_find_address(u32 start, u32 end, u32 target) {
         for (u64 phys = gap_cursor; phys + 4u <= phys_end; phys += 4u) {
             u32 entry = 0;
             memcpy(&entry, ps2_ram + (size_t)phys, sizeof(entry));
-            if (entry == target)
+            if (entry == target || ps2_normalize_kernel_alias(entry) == ps2_normalize_kernel_alias(target))
                 return (u32)(regions[r].begin + phys - regions[r].phys_begin);
         }
 
