@@ -11,6 +11,14 @@ extern "C" {
 #define SIF_IOP_RAM_SIZE (2u * 1024u * 1024u)
 #define SIF_MAX_DMA_TRANSFERS 32u
 #define SIF_DMA_HISTORY 64u
+#define SIF_EE_REG_BASE 0x1000F200u
+#define SIF_IOP_REG_BASE 0x1D000000u
+#define SIF_REG_MSCOM 0x00u
+#define SIF_REG_SMCOM 0x10u
+#define SIF_REG_MSFLAG 0x20u
+#define SIF_REG_SMFLAG 0x30u
+#define SIF_REG_CTRL 0x40u
+#define SIF_REG_BD6 0x60u
 
 #define SIF_REG_ID_SYSTEM 0x80000000u
 enum {
@@ -50,7 +58,7 @@ typedef struct {
 
 typedef struct {
     uint8_t iop_ram[SIF_IOP_RAM_SIZE];
-    uint32_t regs[5];
+    uint32_t regs[7];
     uint32_t sys_regs[3];
     uint32_t next_dma_id;
     uint32_t dma_count;
@@ -60,6 +68,10 @@ typedef struct {
 } SIFState;
 
 void sif_init(SIFState *state);
+uint32_t sif_read_ee_reg(const SIFState *state, uint32_t address);
+SIFResult sif_write_ee_reg(SIFState *state, uint32_t address, uint32_t value);
+uint32_t sif_read_iop_reg(const SIFState *state, uint32_t address);
+SIFResult sif_write_iop_reg(SIFState *state, uint32_t address, uint32_t value);
 SIFResult sif_set_reg(SIFState *state, uint32_t reg, uint32_t value);
 uint32_t sif_get_reg(const SIFState *state, uint32_t reg);
 SIFResult sif_submit_dma(SIFState *state,
