@@ -1,0 +1,66 @@
+name: Retail PS2 ELF probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  retail-elf-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out development branch
+        uses: actions/checkout@v4
+        with:
+          ref: work/ps2-retail-input-validation
+
+      - name: Download private ELF from Dropbox
+        env:
+          ELF_URL: ${{ secrets.VICE_CITY_ELF_URL }}
+        run: |
+          set -euo pipefail
+          test -n "${ELF_URL}"
+          curl --fail --location --silent --show-error \
+            --retry 3 --retry-delay 2 "${ELF_URL}" -o SLUS_205.52
+          test -s SLUS_205.52
+          ls -lh SLUS_205.52
+
+      - name: Validate retail ELF
+        run: |
+          python3 tools/validate_ps2_inputs.py --elf SLUS_205.52 --json elf-report.json
+
+      - name: Build translator
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic \
+            -Wconversion -Wshadow -Wformat=2 -Wnull-dereference -Werror \
+            projectv16.cpp -o ps2_recomp_v16
+
+      - name: Run retail ELF with bounded traces
+        id: retail_probe
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          timeout --signal=INT --kill-after=5s 300s \
+            ./ps2_recomp_v16 SLUS_205.52 -o vice_city_out --run \
+              --trace-syscalls --trace-exceptions --trace-mmio \
+              2>&1 | tee retail-elf-trace.log
+
+      - name: Upload diagnostics only (not the game ELF)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vice-city-retail-elf-diagnostics
+          path: |
+            elf-report.json
+            retail-elf-trace.log
+          if-no-files-found: warn
+          retention-days: 3
+
+      - name: Print trace tail
+        if: always()
+        run: |
+          if [ -f retail-elf-trace.log ]; then
+            tail -n 120 retail-elf-trace.log
+          fi
