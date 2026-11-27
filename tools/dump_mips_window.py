@@ -54,4 +54,4 @@ def dump(center, before=24, after=24):
         mark=">>" if pc==center else "  "
         print(f"{mark} 0x{pc:08X}: {w:08X}  {dis(w,pc)}")
 for t in targets:
-    dump(t)
+    dump(t, before=48, after=48)
