@@ -147,7 +147,6 @@ static IOPStepResult execute_special(IOPCPU *cpu, uint32_t ins,
     const unsigned sa = (ins >> 6) & 31u;
     const unsigned fn = ins & 63u;
     const uint32_t a = reg_read(cpu, rs), b = reg_read(cpu, rt);
-    uint32_t result = 0;
     int64_t signed_result;
 
     switch (fn) {
@@ -279,7 +278,7 @@ void iop_cpu_set_pc(IOPCPU *cpu, uint32_t pc) {
 
 IOPStepResult iop_cpu_step(IOPCPU *cpu) {
     uint32_t ins = 0u, pc, imm, address, value;
-    unsigned op, rs, rt, rd;
+    unsigned op, rs, rt;
     int was_delay;
     IOPStepResult status;
 
@@ -298,7 +297,6 @@ IOPStepResult iop_cpu_step(IOPCPU *cpu) {
     op = ins >> 26;
     rs = (ins >> 21) & 31u;
     rt = (ins >> 16) & 31u;
-    rd = (ins >> 11) & 31u;
     imm = ins & 0xFFFFu;
 
     switch (op) {
