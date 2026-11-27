@@ -2101,6 +2101,28 @@ static u32 ps2_normalize_kernel_alias(u32 addr) {
     return addr;
 }
 
+static const u8* ps2_find_word_bytes(const u8* data, size_t bytes, u32 target) {
+    /* Search the low byte with libc's optimized memchr, then verify only
+       aligned 32-bit candidates. This avoids a memcpy call for every word
+       when retail code repeatedly scans small kernel-memory windows. */
+    if (!data || bytes < 4u) return NULL;
+    const u8 b0 = (u8)(target);
+    const u8 b1 = (u8)(target >> 8);
+    const u8 b2 = (u8)(target >> 16);
+    const u8 b3 = (u8)(target >> 24);
+    const u8* cursor = data;
+    const u8* limit = data + bytes - 3u;
+    while (cursor < limit) {
+        const u8* hit = (const u8*)memchr(cursor, b0, (size_t)(limit - cursor));
+        if (!hit) return NULL;
+        if ((((size_t)(hit - data)) & 3u) == 0u &&
+            hit[1] == b1 && hit[2] == b2 && hit[3] == b3)
+            return hit;
+        cursor = hit + 1;
+    }
+    return NULL;
+}
+
 u32 ps2_find_address(u32 start, u32 end, u32 target) {
     /* FindAddress scans guest words in virtual-address order. Skip unmapped
        holes rather than issuing MMIO fallback reads. Several virtual windows
@@ -2138,21 +2160,19 @@ u32 ps2_find_address(u32 start, u32 end, u32 target) {
             if (scanned[i].begin >= phys_end) break;
             if (scanned[i].begin > gap_cursor) {
                 const u64 gap_end = scanned[i].begin < phys_end ? scanned[i].begin : phys_end;
-                for (u64 phys = gap_cursor; phys + 4u <= gap_end; phys += 4u) {
-                    u32 entry = 0;
-                    memcpy(&entry, ps2_ram + (size_t)phys, sizeof(entry));
-                    if (entry == target)
-                        return (u32)(regions[r].begin + phys - regions[r].phys_begin);
-                }
+                const u8* found = ps2_find_word_bytes(ps2_ram + (size_t)gap_cursor,
+                                                       (size_t)(gap_end - gap_cursor), target);
+                if (found)
+                    return (u32)(regions[r].begin + (u64)(found - ps2_ram) - regions[r].phys_begin);
             }
             if (scanned[i].end > gap_cursor)
                 gap_cursor = scanned[i].end < phys_end ? scanned[i].end : phys_end;
         }
-        for (u64 phys = gap_cursor; phys + 4u <= phys_end; phys += 4u) {
-            u32 entry = 0;
-            memcpy(&entry, ps2_ram + (size_t)phys, sizeof(entry));
-            if (entry == target)
-                return (u32)(regions[r].begin + phys - regions[r].phys_begin);
+        if (gap_cursor < phys_end) {
+            const u8* found = ps2_find_word_bytes(ps2_ram + (size_t)gap_cursor,
+                                                   (size_t)(phys_end - gap_cursor), target);
+            if (found)
+                return (u32)(regions[r].begin + (u64)(found - ps2_ram) - regions[r].phys_begin);
         }
 
         /* Add this region's physical span to a tiny sorted/merged interval set. */
@@ -2182,7 +2202,6 @@ u32 ps2_find_address(u32 start, u32 end, u32 target) {
     }
     return 0;
 }
-
 u32 ps2_runtime_get_heap_base(void) { return g_heap_base; }
 u32 ps2_runtime_get_heap_limit(void) { return g_heap_limit; }
 u32 ps2_runtime_get_main_stack_pointer(void) { return g_main_stack_pointer; }
