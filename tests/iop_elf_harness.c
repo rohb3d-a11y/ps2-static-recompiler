@@ -127,6 +127,53 @@ static size_t make_exec_elf(uint8_t *file, size_t capacity) {
     return 88u;
 }
 
+
+static size_t make_irx_elf(uint8_t *file, size_t capacity) {
+    const uint32_t text_off = 52u, meta_off = 60u, shoff = 112u;
+    const uint32_t meta_size = 34u;
+    const size_t total = shoff + 3u * 40u;
+    assert(capacity >= total);
+    memset(file, 0, total);
+    memcpy(file, "\x7F""ELF", 4);
+    file[4] = 1u; file[5] = 1u; file[6] = 1u;
+    put16(file + 16, IOP_ELF_ET_IRX);
+    put16(file + 18, IOP_ELF_MACHINE_MIPS);
+    put32(file + 20, 1u);
+    put32(file + 32, shoff);
+    put16(file + 40, 52u);
+    put16(file + 46, 40u);
+    put16(file + 48, 3u);
+    put16(file + 50, 0u);
+    put32(file + text_off, 0x03E00008u);
+    put32(file + text_off + 4u, 0u);
+    /* .iopmod: module-id pointer, _start, gp, text/data/bss sizes, version, name. */
+    put32(file + meta_off + 0u, 0x00010022u);
+    put32(file + meta_off + 4u, 0x00010000u);
+    put32(file + meta_off + 8u, 0x00010000u);
+    put32(file + meta_off + 12u, 8u);
+    put32(file + meta_off + 16u, 0u);
+    put32(file + meta_off + 20u, 0u);
+    put16(file + meta_off + 24u, 0x0102u);
+    memcpy(file + meta_off + 26u, "testmod", 8u);
+    section(file + shoff, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u);
+    section(file + shoff + 40u, 0u, 1u, 6u, text_off, 8u, 0u, 0u, 4u, 0u);
+    section(file + shoff + 80u, 0u, IOP_ELF_SHT_IOPMOD, 2u, meta_off, meta_size, 0u, 0u, 4u, 0u);
+    return total;
+}
+
+static void test_sce_irx_type_and_iopmod_metadata(void) {
+    uint8_t file[256], ram[TEST_IOP_RAM_SIZE] = {0};
+    IOPElfImage image;
+    size_t bytes = make_irx_elf(file, sizeof(file));
+    assert(iop_elf_load(file, bytes, ram, sizeof(ram), 0x10000u,
+        NULL, NULL, &image) == IOP_ELF_OK);
+    assert(image.entry == 0x10000u);
+    assert(image.gp == 0x10000u);
+    assert(image.module_version == 0x0102u);
+    assert(strcmp(image.module_name, "testmod") == 0);
+    assert(image.section_count == 3u);
+}
+
 static void test_et_rel_sections_and_mips_relocations(void) {
     uint8_t file[1024], ram[TEST_IOP_RAM_SIZE] = {0};
     IOPElfImage image;
@@ -224,6 +271,7 @@ static void test_irx_import_export_linking(void) {
 
 int main(void) {
     test_et_rel_sections_and_mips_relocations();
+    test_sce_irx_type_and_iopmod_metadata();
     test_et_exec_segments_and_bss();
     test_rejects_bad_machine_and_truncated_elf();
     test_irx_import_export_linking();
