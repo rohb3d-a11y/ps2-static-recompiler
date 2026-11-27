@@ -44,6 +44,10 @@ jobs:
         run: |
           python3 tools/validate_ps2_inputs.py --elf SLUS_205.52 --json elf-report.json
 
+      - name: Disassemble FindAddress caller window
+        run: |
+          python3 tools/dump_mips_window.py SLUS_205.52 | tee retail-findaddress-disasm.txt
+
       - name: Build recompiler
         run: |
           g++ -std=c++17 -O2 projectv16.cpp -o ps2_recomp_v16
@@ -70,6 +74,7 @@ jobs:
           path: |
             elf-report.json
             retail-elf-trace.log
+            retail-findaddress-disasm.txt
           if-no-files-found: warn
           retention-days: 3
 
