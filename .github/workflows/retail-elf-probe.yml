@@ -27,9 +27,26 @@ jobs:
           test -s SLUS_205.52
           ls -lh SLUS_205.52
 
-      - name: Validate retail ELF
+      - name: Download optional private PS2 BIOS from Dropbox
+        env:
+          BIOS_URL: ${{ secrets.PS2_BIOS_URL }}
         run: |
-          python3 tools/validate_ps2_inputs.py --elf SLUS_205.52 --json elf-report.json
+          set -euo pipefail
+          if [ -n "${BIOS_URL:-}" ]; then
+            curl --fail --location --silent --show-error \
+              --retry 3 --retry-delay 2 "${BIOS_URL}" -o ps2_bios.bin
+            test -s ps2_bios.bin
+            ls -lh ps2_bios.bin
+          else
+            echo "PS2_BIOS_URL not configured; BIOS validation skipped."
+          fi
+
+      - name: Validate retail ELF and optional BIOS
+        run: |
+          set -euo pipefail
+          args=(--elf SLUS_205.52 --json elf-report.json)
+          if [ -f ps2_bios.bin ]; then args+=(--bios ps2_bios.bin); fi
+          python3 tools/validate_ps2_inputs.py "${args[@]}"
 
       - name: Build translator
         run: |
