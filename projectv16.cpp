@@ -1103,6 +1103,7 @@ static std::string gen_function(
             std::snprintf(slot_label, sizeof(slot_label), "L_%08X:;", slot_pc);
             std::snprintf(next_label, sizeof(next_label), "L_%08X;", next_pc);
             oss << slot_label << "\n";
+            oss << "    c->pc = " << hex32(slot_pc) << "u; ps2_runtime_set_pc(" << hex32(slot_pc) << "u);\n";
             std::vector<std::string> slot_stmts;
             CtrlInfo nested_ctrl;
             if (decode_ctrl(entry.second, slot_pc, nested_ctrl)) {
