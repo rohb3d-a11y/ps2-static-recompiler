@@ -1,0 +1,80 @@
+#ifndef PS2_SIF_H
+#define PS2_SIF_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define SIF_IOP_RAM_SIZE (2u * 1024u * 1024u)
+#define SIF_MAX_DMA_TRANSFERS 32u
+#define SIF_DMA_HISTORY 64u
+
+#define SIF_REG_ID_SYSTEM 0x80000000u
+enum {
+    SIF_REG_MAINADDR = 1u,
+    SIF_REG_SUBADDR = 2u,
+    SIF_REG_MSFLAG = 3u,
+    SIF_REG_SMFLAG = 4u,
+    SIF_SYSREG_SUBADDR = SIF_REG_ID_SYSTEM | 0u,
+    SIF_SYSREG_MAINADDR = SIF_REG_ID_SYSTEM | 1u,
+    SIF_SYSREG_RPCINIT = SIF_REG_ID_SYSTEM | 2u
+};
+
+#define SIF_STAT_SIFINIT 0x00010000u
+#define SIF_STAT_CMDINIT 0x00020000u
+#define SIF_STAT_BOOTEND 0x00040000u
+
+/* EE-side SifDmaTransfer_t: src, dest, size, attr (four 32-bit words). */
+typedef struct {
+    uint32_t src;
+    uint32_t dest;
+    uint32_t size;
+    uint32_t attr;
+} SIFDmaTransfer;
+
+typedef enum {
+    SIF_OK = 0,
+    SIF_ERR_ARGUMENT = 1,
+    SIF_ERR_RANGE = 2,
+    SIF_ERR_CAPACITY = 3
+} SIFResult;
+
+typedef struct {
+    uint32_t id;
+    int32_t status;
+    uint32_t used;
+} SIFDmaRecord;
+
+typedef struct {
+    uint8_t iop_ram[SIF_IOP_RAM_SIZE];
+    uint32_t regs[5];
+    uint32_t sys_regs[3];
+    uint32_t next_dma_id;
+    uint32_t dma_count;
+    uint32_t dma_cursor;
+    uint32_t dchain_enabled;
+    SIFDmaRecord dma_history[SIF_DMA_HISTORY];
+} SIFState;
+
+void sif_init(SIFState *state);
+SIFResult sif_set_reg(SIFState *state, uint32_t reg, uint32_t value);
+uint32_t sif_get_reg(const SIFState *state, uint32_t reg);
+SIFResult sif_submit_dma(SIFState *state,
+                         const uint8_t *ee_ram,
+                         size_t ee_ram_size,
+                         const SIFDmaTransfer *transfers,
+                         uint32_t count,
+                         uint32_t *transfer_id);
+int32_t sif_dma_status(const SIFState *state, uint32_t transfer_id);
+void sif_set_dchain(SIFState *state, int enabled);
+uint8_t *sif_iop_memory(SIFState *state, uint32_t address, size_t bytes);
+const uint8_t *sif_iop_memory_const(const SIFState *state, uint32_t address, size_t bytes);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
