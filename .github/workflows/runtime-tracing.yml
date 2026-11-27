@@ -5,6 +5,8 @@ on:
     paths:
       - "projectv16.cpp"
       - "tests/test_runtime_tracing.py"
+      - "vu0_micro/sif.c"
+      - "vu0_micro/sif.h"
       - ".github/workflows/runtime-tracing.yml"
   pull_request:
     paths:
