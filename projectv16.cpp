@@ -939,6 +939,7 @@ static std::string gen_function(
             out.push_back("/* branch in delay slot not supported at " + hex32(item.pc + 4u) + " */");
             return;
         }
+        out.push_back("c->pc = " + hex32(item.pc + 4u) + "u; g_guest_pc = " + hex32(item.pc + 4u) + "u;");
         emit_or_unimpl(item.dsw, item.pc + 4u, out);
     };
 
@@ -1017,6 +1018,7 @@ static std::string gen_function(
             std::snprintf(lbl, sizeof(lbl), "L_%08X:;", it.pc);
             oss << lbl << "\n";
         }
+        oss << "    c->pc = " << hex32(it.pc) << "u; g_guest_pc = " << hex32(it.pc) << "u;\n";
         if (!it.has_ctrl) {
             std::vector<std::string> stmts;
             emit_or_unimpl(it.word, it.pc, stmts);
@@ -1713,6 +1715,7 @@ static u32 g_heap_base = 0;
 static u32 g_heap_limit = 0x01F00000u;
 static u32 g_syscall_handlers[256];
 static int g_trace_syscalls = 0, g_trace_exceptions = 0, g_trace_mmio = 0;
+static u32 g_guest_pc = 0;
 static u32 g_syscall_count = 0, g_exception_count = 0, g_mmio_trace_count = 0;
 #define PS2_TRACE_EVENT_LIMIT 512u
 
@@ -1782,8 +1785,8 @@ static void ps2_trace_unmapped_mmio(const char* operation, u32 address, int size
             fprintf(stderr, "[trace:mmio] further unmapped accesses suppressed (counting continues)\n");
         return;
     }
-    fprintf(stderr, "[trace:mmio] #%u %s addr=%08X width=%d value=%016llX\n",
-            g_mmio_trace_count, operation, address, size * 8,
+    fprintf(stderr, "[trace:mmio] #%u %s pc=%08X addr=%08X width=%d value=%016llX\n",
+            g_mmio_trace_count, operation, g_guest_pc, address, size * 8,
             (unsigned long long)value);
 }
 
