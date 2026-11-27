@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Focused end-to-end tests for runtime syscall, exception and MMIO tracing."""
+from __future__ import annotations
+
+import pathlib
+import shutil
+import struct
+import subprocess
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
+def run(args: list[str], *, cwd: pathlib.Path, capture: bool = False) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [str(x) for x in args], cwd=cwd, text=True,
+        stdout=subprocess.PIPE if capture else None,
+        stderr=subprocess.STDOUT if capture else None,
+        check=True,
+    )
+
+
+def make_elf(words: list[int], path: pathlib.Path, base: int = 0x00100000) -> None:
+    code = b"".join(struct.pack("<I", word) for word in words)
+    ident = b"\x7fELF" + bytes([1, 1, 1]) + bytes(9)
+    ehdr = struct.pack(
+        "<16sHHIIIIIHHHHHH", ident, 2, 8, 1, base, 52, 0, 0,
+        52, 32, 1, 0, 0, 0,
+    )
+    phdr = struct.pack(
+        "<IIIIIIII", 1, 84, base, base, len(code), len(code), 5, 0x1000
+    )
+    path.write_bytes(ehdr + phdr + code)
+
+
+def generated_sources(out: pathlib.Path) -> list[pathlib.Path]:
+    return [out / "ps2_recompiled.c", *sorted(out.glob("ps2_recompiled_part_*.c")),
+            out / "ps2_runtime.c"]
+
+
+def main() -> int:
+    gxx, gcc = shutil.which("g++"), shutil.which("gcc")
+    if not gxx or not gcc:
+        raise SystemExit("g++ and gcc are required")
+    with tempfile.TemporaryDirectory(prefix="ps2-trace-") as tmp:
+        work = pathlib.Path(tmp)
+        translator = work / "ps2_recomp"
+        run([gxx, "-O0", "-std=c++17", ROOT / "projectv16.cpp", "-o", translator], cwd=ROOT)
+
+        # A raw EE syscall at 0x00100000 should retain the guest PC and syscall ID.
+        syscall_elf = work / "syscall.elf"
+        make_elf([0x0000000C, 0x03E00008, 0], syscall_elf)
+        syscall_out = work / "syscall_out"
+        run([translator, syscall_elf, "-o", syscall_out], cwd=ROOT)
+        syscall_runner = work / "syscall_runner"
+        run([gcc, "-std=c11", "-O0", "-DPS2_NO_GS", "-I", syscall_out,
+             *generated_sources(syscall_out), "-lm", "-o", syscall_runner], cwd=ROOT)
+        syscall_run = run([syscall_runner, syscall_elf, "--trace-syscalls"],
+                          cwd=ROOT, capture=True)
+        if "[trace:syscall] #1 enter pc=00100000 nr=0 id=0" not in syscall_run.stdout:
+            raise SystemExit("syscall trace omitted the correct guest PC or syscall number")
+        if "syscalls=1" not in syscall_run.stdout:
+            raise SystemExit("runtime summary did not count the syscall")
+
+        # MTC0 EPC; ERET; the target returns. ERET must be traced with source and target PCs.
+        eret_elf = work / "eret.elf"
+        words = [
+            0x3C080010,  # lui t0, 0x0010
+            0x35080020,  # ori t0,t0,0x20
+            0x40887000,  # mtc0 t0,EPC
+            0x42000018,  # eret
+            0x03E00008, 0,  # return if the old path is accidentally reached
+            0, 0,
+            0x2402002A,  # target: v0=42
+            0x03E00008, 0,
+        ]
+        make_elf(words, eret_elf, base=0x00100000)
+        eret_out = work / "eret_out"
+        run([translator, eret_elf, "-o", eret_out], cwd=ROOT)
+        eret_runner = work / "eret_runner"
+        run([gcc, "-std=c11", "-O0", "-DPS2_NO_GS", "-I", eret_out,
+             *generated_sources(eret_out), "-lm", "-o", eret_runner], cwd=ROOT)
+        eret_run = run([eret_runner, eret_elf, "--trace-exceptions"],
+                       cwd=ROOT, capture=True)
+        if "[trace:exception] #1 ERET pc=0010000C" not in eret_run.stdout:
+            raise SystemExit("ERET trace omitted the correct source PC")
+        if "target=00100020" not in eret_run.stdout or "final-v0=000000000000002A" not in eret_run.stdout:
+            raise SystemExit("ERET trace or dynamic transfer target is incorrect")
+        if "exceptions=1" not in eret_run.stdout:
+            raise SystemExit("runtime summary did not count ERET")
+
+        # An unmapped load must report the exact address and width, not just a count.
+        mmio_elf = work / "mmio.elf"
+        make_elf([
+            0x3C081001,  # lui t0,0x1001
+            0x2508B000,  # addiu t0,t0,-0x5000 => 0x1000B000
+            0x8D090000,  # lw t1,0(t0)
+            0x03E00008, 0,
+        ], mmio_elf)
+        mmio_out = work / "mmio_out"
+        run([translator, mmio_elf, "-o", mmio_out], cwd=ROOT)
+        mmio_runner = work / "mmio_runner"
+        run([gcc, "-std=c11", "-O0", "-DPS2_NO_GS", "-I", mmio_out,
+             *generated_sources(mmio_out), "-lm", "-o", mmio_runner], cwd=ROOT)
+        mmio_run = run([mmio_runner, mmio_elf, "--trace-mmio"],
+                       cwd=ROOT, capture=True)
+        if "[trace:mmio] #1 read addr=1000B000 width=32" not in mmio_run.stdout:
+            raise SystemExit("unmapped MMIO trace omitted the correct address or width")
+        if "traced-mmio=1" not in mmio_run.stdout:
+            raise SystemExit("runtime summary did not count unmapped MMIO")
+
+    print("Runtime syscall/ERET/MMIO trace tests: PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
