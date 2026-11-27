@@ -1,0 +1,26 @@
+name: PS2 input validator
+
+on:
+  push:
+    paths:
+      - "tools/validate_ps2_inputs.py"
+      - "tests/test_validate_ps2_inputs.py"
+      - ".github/workflows/input-validation.yml"
+  pull_request:
+    paths:
+      - "tools/validate_ps2_inputs.py"
+      - "tests/test_validate_ps2_inputs.py"
+      - ".github/workflows/input-validation.yml"
+
+jobs:
+  validator-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run validator unit tests
+        run: python3 tests/test_validate_ps2_inputs.py
+      - name: Check command-line interface
+        run: python3 tools/validate_ps2_inputs.py --help
