@@ -62,6 +62,34 @@ def main() -> int:
         if "syscalls=1" not in syscall_run.stdout:
             raise SystemExit("runtime summary did not count the syscall")
 
+        # FindAddress must match KSEG0/KSEG1 aliases of the requested EE
+        # address, not only the literal 32-bit value. The one-word table at
+        # 0x00100040 contains 0x8011BC90; searching for 0x0011BC90 must find it.
+        alias_elf = work / "find_address_alias.elf"
+        alias_words = [
+            0x3C040010,  # lui a0,0x0010
+            0x34840040,  # ori a0,a0,0x0040: table start
+            0x3C050010,  # lui a1,0x0010
+            0x34A50044,  # ori a1,a1,0x0044: table end
+            0x3C060011,  # lui a2,0x0011
+            0x34C6BC90,  # ori a2,a2,0xBC90: target
+            0x24030083,  # addiu v1,zero,131: FindAddress
+            0x0000000C,  # syscall
+            0x03E00008,  # jr ra
+            0x00000000,
+        ] + [0] * 6 + [0x8011BC90]
+        make_elf(alias_words, alias_elf)
+        alias_out = work / "find_address_alias_out"
+        run([translator, alias_elf, "-o", alias_out], cwd=ROOT)
+        alias_runner = work / "find_address_alias_runner"
+        run([gcc, "-std=c11", "-O0", "-DPS2_NO_GS", "-I", alias_out,
+             *generated_sources(alias_out), "-lm", "-o", alias_runner], cwd=ROOT)
+        alias_run = run([alias_runner, alias_elf, "--trace-syscalls"],
+                        cwd=ROOT, capture=True)
+        if "[trace:syscall] #1 exit pc=0010001C nr=131 id=131" not in alias_run.stdout or "v0=00100040" not in alias_run.stdout:
+            print("FindAddress alias trace output:\\n" + alias_run.stdout)
+            raise SystemExit("FindAddress did not match a KSEG0 pointer alias")
+
         # MTC0 EPC; ERET; the target returns. ERET must be traced with source and target PCs.
         eret_elf = work / "eret.elf"
         words = [
