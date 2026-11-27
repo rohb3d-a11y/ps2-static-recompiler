@@ -1,6 +1,7 @@
 #include "iop_dma.h"
 
 #include <string.h>
+#include <stdio.h>
 
 #define IOP_IRQ_DMA (1u << 3)
 #define IOP_DICR_MASTER_ENABLE (1u << 23)
@@ -219,8 +220,12 @@ static void service_sif1_burst(IOPDMAState *dma) {
         ch->remaining_words = bcr_total_words(ch->bcr);
         ch->busy = 1u;
     }
+    fprintf(stderr, "[iop-dma-debug] start rem=%u bcr=%08X fifo=%u chcr=%08X\\n",
+            ch->remaining_words, ch->bcr, sif_fifo_available(dma->sif, 0), ch->chcr);
     while (ch->remaining_words != 0u) {
         uint32_t available_words = sif_fifo_available(dma->sif, 0) / 4u;
+        fprintf(stderr, "[iop-dma-debug] loop rem=%u avail_words=%u\\n",
+                ch->remaining_words, available_words);
         if (available_words == 0u) return;
         uint32_t chunk = ch->remaining_words;
         if (chunk > (uint32_t)(sizeof(buffer) / 4u)) chunk = (uint32_t)(sizeof(buffer) / 4u);
@@ -233,7 +238,10 @@ static void service_sif1_burst(IOPDMAState *dma) {
         }
         ch->madr += (uint32_t)bytes;
         ch->remaining_words -= chunk;
+        fprintf(stderr, "[iop-dma-debug] copied=%u rem_after=%u fifo_after=%u\\n",
+                chunk, ch->remaining_words, sif_fifo_available(dma->sif, 0));
     }
+    fprintf(stderr, "[iop-dma-debug] complete rem=%u\\n", ch->remaining_words);
     ch->bcr = 0u;
     dma_complete(dma, ch, 10u, 0);
 }
