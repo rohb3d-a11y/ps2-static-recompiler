@@ -155,8 +155,11 @@ static void test_sif0_chain_resumes_after_fifo_full(void) {
               IOP_DMA_CHCR_STR | IOP_DMA_CHCR_LI |
               IOP_DMA_CHCR_TTE | IOP_DMA_CHCR_DIR);
     assert(dma.sif0.busy != 0u);
-    assert(dma.sif0.tag_extra_pending != 0u);
+    assert(dma.sif0.tag_extra_pending == 0u);
+    assert(dma.sif0.remaining_words == 4u);
+    assert(sif_fifo_available(sif, 1) == SIF_FIFO_CAPACITY);
     assert(sif_ee_receive(sif, prefill, SIF_FIFO_CAPACITY - 8u) == SIF_OK);
+    assert(sif_fifo_available(sif, 1) == 8u); /* The optional tag words remain queued. */
     iop_dma_service(&dma);
     assert((read_reg(&dma, IOP_DMA_D9_BASE + 8u) & IOP_DMA_CHCR_STR) == 0u);
     assert(sif_fifo_available(sif, 1) == sizeof(tail));
