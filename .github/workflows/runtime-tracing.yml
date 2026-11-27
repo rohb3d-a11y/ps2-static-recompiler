@@ -23,3 +23,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y build-essential
       - name: Run end-to-end trace tests
         run: python3 tests/test_runtime_tracing.py
+      - "vu0_micro/iop_cpu.c"
+      - "vu0_micro/iop_cpu.h"
+      - "vu0_micro/iop_elf.c"
+      - "vu0_micro/iop_elf.h"
