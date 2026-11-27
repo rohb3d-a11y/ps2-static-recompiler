@@ -115,6 +115,65 @@ const uint8_t *sif_iop_memory_const(const SIFState *state, uint32_t address, siz
     return state->iop_ram + physical;
 }
 
+
+static SIFResult sif_fifo_write(uint8_t *fifo, uint32_t *head,
+                                uint32_t *used, const void *data, size_t bytes) {
+    if (!fifo || !head || !used || (!data && bytes != 0u))
+        return SIF_ERR_ARGUMENT;
+    if (bytes > SIF_FIFO_CAPACITY - *used)
+        return SIF_ERR_CAPACITY;
+    const uint8_t *src = (const uint8_t *)data;
+    size_t first = bytes;
+    if (first > SIF_FIFO_CAPACITY - *head) first = SIF_FIFO_CAPACITY - *head;
+    if (first) memcpy(fifo + *head, src, first);
+    if (bytes > first) memcpy(fifo, src + first, bytes - first);
+    *head = (uint32_t)((*head + bytes) % SIF_FIFO_CAPACITY);
+    *used += (uint32_t)bytes;
+    return SIF_OK;
+}
+
+static SIFResult sif_fifo_read(uint8_t *fifo, uint32_t *tail,
+                               uint32_t *used, void *data, size_t bytes) {
+    if (!fifo || !tail || !used || (!data && bytes != 0u))
+        return SIF_ERR_ARGUMENT;
+    if (bytes > *used)
+        return SIF_ERR_CAPACITY;
+    uint8_t *dst = (uint8_t *)data;
+    size_t first = bytes;
+    if (first > SIF_FIFO_CAPACITY - *tail) first = SIF_FIFO_CAPACITY - *tail;
+    if (first) memcpy(dst, fifo + *tail, first);
+    if (bytes > first) memcpy(dst + first, fifo, bytes - first);
+    *tail = (uint32_t)((*tail + bytes) % SIF_FIFO_CAPACITY);
+    *used -= (uint32_t)bytes;
+    return SIF_OK;
+}
+
+/* SIF1 carries EE -> IOP. SIF0 carries IOP -> EE. */
+SIFResult sif_ee_send(SIFState *state, const void *data, size_t bytes) {
+    if (!state) return SIF_ERR_ARGUMENT;
+    return sif_fifo_write(state->fifo_sif1, &state->sif1_head,
+                          &state->sif1_used, data, bytes);
+}
+SIFResult sif_iop_receive(SIFState *state, void *data, size_t bytes) {
+    if (!state) return SIF_ERR_ARGUMENT;
+    return sif_fifo_read(state->fifo_sif1, &state->sif1_tail,
+                         &state->sif1_used, data, bytes);
+}
+SIFResult sif_iop_send(SIFState *state, const void *data, size_t bytes) {
+    if (!state) return SIF_ERR_ARGUMENT;
+    return sif_fifo_write(state->fifo_sif0, &state->sif0_head,
+                          &state->sif0_used, data, bytes);
+}
+SIFResult sif_ee_receive(SIFState *state, void *data, size_t bytes) {
+    if (!state) return SIF_ERR_ARGUMENT;
+    return sif_fifo_read(state->fifo_sif0, &state->sif0_tail,
+                         &state->sif0_used, data, bytes);
+}
+uint32_t sif_fifo_available(const SIFState *state, int iop_to_ee) {
+    if (!state) return 0u;
+    return iop_to_ee ? state->sif0_used : state->sif1_used;
+}
+
 SIFResult sif_submit_dma(SIFState *state,
                          const uint8_t *ee_ram,
                          size_t ee_ram_size,
