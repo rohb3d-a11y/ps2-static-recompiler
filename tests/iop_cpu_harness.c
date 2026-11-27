@@ -125,6 +125,29 @@ static void test_iop_cpu_sif_mailbox(void) {
     IOPRunResult run = iop_cpu_run(&cpu, 4u);
     assert(run.result == IOP_STEP_OK && run.executed == 4u);
     assert(sif_read_ee_reg(&sif, SIF_EE_REG_BASE + SIF_REG_SMFLAG) == 0x1234u);
+
+    /* Byte and halfword writes must only set their addressed flag lanes. */
+    sif_init(&sif);
+    put32(sif.iop_ram, 0x1100u, 0x3C081D00u);
+    put32(sif.iop_ram, 0x1104u, 0x35080030u);
+    put32(sif.iop_ram, 0x1108u, 0x2409007Bu);
+    put32(sif.iop_ram, 0x110Cu, 0xA1090001u); /* sb t1,1(t0) */
+    iop_cpu_init(&cpu, sif.iop_ram, sizeof(sif.iop_ram), NULL, 0u, &bus);
+    iop_cpu_set_pc(&cpu, 0x1100u);
+    run = iop_cpu_run(&cpu, 4u);
+    assert(run.result == IOP_STEP_OK);
+    assert(sif_read_ee_reg(&sif, SIF_EE_REG_BASE + SIF_REG_SMFLAG) == 0x00007B00u);
+
+    sif_init(&sif);
+    put32(sif.iop_ram, 0x1200u, 0x3C081D00u);
+    put32(sif.iop_ram, 0x1204u, 0x35080030u);
+    put32(sif.iop_ram, 0x1208u, 0x34091234u);
+    put32(sif.iop_ram, 0x120Cu, 0xA5090002u); /* sh t1,2(t0) */
+    iop_cpu_init(&cpu, sif.iop_ram, sizeof(sif.iop_ram), NULL, 0u, &bus);
+    iop_cpu_set_pc(&cpu, 0x1200u);
+    run = iop_cpu_run(&cpu, 4u);
+    assert(run.result == IOP_STEP_OK);
+    assert(sif_read_ee_reg(&sif, SIF_EE_REG_BASE + SIF_REG_SMFLAG) == 0x12340000u);
 }
 
 int main(void) {
