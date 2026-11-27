@@ -1714,6 +1714,9 @@ static VIF1State g_vif1;
 static SIFState g_sif;
 static IOPCPU g_iop_cpu;
 static IOPDMAState g_iop_dma;
+typedef struct { u32 chcr, madr, qwc, tadr; int active, error; } Ps2EeSifDma;
+static Ps2EeSifDma g_ee_sif0, g_ee_sif1;
+static u32 g_ee_d_stat = 0u, g_ee_d_ctrl = 1u;
 static u8* g_iop_bios = NULL;
 static size_t g_iop_bios_size = 0u;
 static int g_iop_initialized = 0;
@@ -2745,6 +2748,98 @@ static int ps2_iop_bus_write(void* opaque, u32 address, unsigned width, u32 valu
     }
     if (iop_dma_write_register(&g_iop_dma, physical, width, value)) return 1;
     return 0;
+}
+
+
+#define EE_DMA_D5_CHCR 0x1000C000u
+#define EE_DMA_D5_MADR 0x1000C010u
+#define EE_DMA_D5_QWC  0x1000C020u
+#define EE_DMA_D5_TADR 0x1000C030u
+#define EE_DMA_D6_CHCR 0x1000C400u
+#define EE_DMA_D6_MADR 0x1000C410u
+#define EE_DMA_D6_QWC  0x1000C420u
+#define EE_DMA_D6_TADR 0x1000C430u
+#define EE_DMA_D_CTRL  0x1000E000u
+#define EE_DMA_D_STAT  0x1000E010u
+#define EE_DMA_STR     0x00000100u
+
+static void ps2_ee_dma_complete(Ps2EeSifDma* channel, u32 irq_bit) {
+    channel->active = 0;
+    channel->chcr &= ~EE_DMA_STR;
+    g_ee_d_stat |= 1u << irq_bit;
+}
+
+static void ps2_ee_sif_dma_service(void) {
+    if ((g_ee_d_ctrl & 1u) == 0u) return;
+    if (g_ee_sif1.active) {
+        while (g_ee_sif1.qwc != 0u) {
+            u32 free_words = (SIF_FIFO_CAPACITY - sif_fifo_available(&g_sif, 0)) / 16u;
+            if (free_words == 0u) break;
+            u32 words = g_ee_sif1.qwc;
+            if (words > 256u) words = 256u;
+            if (words > free_words) words = free_words;
+            u32 bytes = words * 16u;
+            u8* source = NULL;
+            if (!ps2_mem_span(g_ee_sif1.madr, bytes, &source)) {
+                g_ee_sif1.error = 1;
+                g_ee_sif1.active = 0;
+                break;
+            }
+            if (sif_ee_send(&g_sif, source, bytes) != SIF_OK) break;
+            g_ee_sif1.madr += bytes;
+            g_ee_sif1.qwc -= words;
+            iop_dma_service(&g_iop_dma);
+        }
+        if (g_ee_sif1.qwc == 0u && g_ee_sif1.active)
+            ps2_ee_dma_complete(&g_ee_sif1, 6u);
+    }
+
+    if (g_ee_sif0.active) {
+        while (g_ee_sif0.qwc != 0u) {
+            u32 available_words = sif_fifo_available(&g_sif, 1) / 16u;
+            if (available_words == 0u) break;
+            u32 words = g_ee_sif0.qwc;
+            if (words > 256u) words = 256u;
+            if (words > available_words) words = available_words;
+            u32 bytes = words * 16u;
+            u8* destination = NULL;
+            if (!ps2_mem_span(g_ee_sif0.madr, bytes, &destination)) {
+                g_ee_sif0.error = 1;
+                g_ee_sif0.active = 0;
+                break;
+            }
+            if (sif_ee_receive(&g_sif, destination, bytes) != SIF_OK) break;
+            g_ee_sif0.madr += bytes;
+            g_ee_sif0.qwc -= words;
+            iop_dma_service(&g_iop_dma);
+        }
+        if (g_ee_sif0.qwc == 0u && g_ee_sif0.active)
+            ps2_ee_dma_complete(&g_ee_sif0, 5u);
+    }
+}
+
+static u32 ps2_ee_sif_dma_read(u32 address, int size, u32 base) {
+    Ps2EeSifDma* ch = base == EE_DMA_D5_CHCR ? &g_ee_sif0 : &g_ee_sif1;
+    u32 offset = address - base;
+    u32 value = offset == 0u ? ch->chcr :
+                offset == 0x10u ? ch->madr :
+                offset == 0x20u ? ch->qwc :
+                offset == 0x30u ? ch->tadr : 0u;
+    return (u32)mmio_read32_part(base + offset, address, size, value);
+}
+
+static void ps2_ee_sif_dma_write(u32 address, u64 value, int size, u32 base) {
+    Ps2EeSifDma* ch = base == EE_DMA_D5_CHCR ? &g_ee_sif0 : &g_ee_sif1;
+    u32 offset = address - base;
+    if (offset == 0u) ch->chcr = mmio_merge32_part(base, address, size, ch->chcr, value);
+    else if (offset == 0x10u) ch->madr = mmio_merge32_part(base + offset, address, size, ch->madr, value);
+    else if (offset == 0x20u) ch->qwc = mmio_merge32_part(base + offset, address, size, ch->qwc, value);
+    else if (offset == 0x30u) ch->tadr = mmio_merge32_part(base + offset, address, size, ch->tadr, value);
+    if (offset == 0u && (ch->chcr & EE_DMA_STR)) {
+        ch->active = 1;
+        ch->error = 0;
+        ps2_ee_sif_dma_service();
+    }
 }
 
 static int ps2_iop_read_file(const char* path, u8** bytes, size_t* size) {
