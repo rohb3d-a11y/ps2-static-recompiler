@@ -88,7 +88,7 @@ SIFResult sif_set_reg(SIFState *state, uint32_t reg, uint32_t value) {
         return SIF_OK;
     }
     if (reg >= SIF_LEGACY_REG_MAINADDR && reg <= SIF_LEGACY_REG_SMFLAG) {
-        state->regs[reg] = value;
+        state->legacy_regs[reg] = value;
         return SIF_OK;
     }
     return SIF_ERR_ARGUMENT;
@@ -99,7 +99,7 @@ uint32_t sif_get_reg(const SIFState *state, uint32_t reg) {
     if (reg >= SIF_REG_ID_SYSTEM && reg <= SIF_REG_ID_SYSTEM + 2u)
         return state->sys_regs[reg - SIF_REG_ID_SYSTEM];
     if (reg >= SIF_LEGACY_REG_MAINADDR && reg <= SIF_LEGACY_REG_SMFLAG)
-        return state->regs[reg];
+        return state->legacy_regs[reg];
     return 0u;
 }
 
