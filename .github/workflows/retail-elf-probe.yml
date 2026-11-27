@@ -7,6 +7,7 @@ on:
       - work/ps2-retail-input-validation
     paths:
       - projectv16.cpp
+      - tests/test_runtime_tracing.py
       - .github/workflows/retail-elf-probe.yml
 
 permissions:
@@ -60,6 +61,10 @@ jobs:
             git commit -m "Add retail FindAddress disassembly diagnostics"
             git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
+
+      - name: Run runtime regression tests
+        run: |
+          python3 tests/test_runtime_tracing.py
 
       - name: Build recompiler
         run: |
