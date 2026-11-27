@@ -31,10 +31,6 @@ static void reg_write(IOPCPU *cpu, unsigned index, uint32_t value) {
 }
 
 static int iop_physical(uint32_t address, uint32_t *physical) {
-    if (address >= 0x1C000000u && address < 0x1C200000u) {
-        *physical = address - 0x1C000000u;
-        return 1;
-    }
     if (address >= 0x80000000u && address < 0xC0000000u) {
         *physical = address & 0x1FFFFFFFu;
         return 1;
@@ -46,6 +42,174 @@ static int iop_physical(uint32_t address, uint32_t *physical) {
     return 0;
 }
 
+
+#define IOP_I_STAT 0x1F801070u
+#define IOP_I_MASK 0x1F801074u
+#define IOP_I_CTRL 0x1F801078u
+#define IOP_CAUSE_IP2 (1u << 10)
+#define IOP_STATUS_IE (1u << 0)
+#define IOP_STATUS_IM2 (1u << 10)
+
+static uint32_t width_mask(unsigned width) {
+    return width == 1u ? 0xFFu : width == 2u ? 0xFFFFu : UINT32_MAX;
+}
+
+static uint32_t lane_read(uint32_t reg, uint32_t address, unsigned width) {
+    return (reg >> ((address & 3u) * 8u)) & width_mask(width);
+}
+
+static uint32_t lane_write(uint32_t old, uint32_t address,
+                           unsigned width, uint32_t value) {
+    unsigned shift = (address & 3u) * 8u;
+    uint32_t mask = width_mask(width) << shift;
+    return (old & ~mask) | ((value << shift) & mask);
+}
+
+static void iop_update_irq(IOPCPU *cpu) {
+    if (!cpu) return;
+    if ((cpu->i_ctrl & 1u) && (cpu->i_stat & cpu->i_mask))
+        cpu->cp0[13] |= IOP_CAUSE_IP2;
+    else
+        cpu->cp0[13] &= ~IOP_CAUSE_IP2;
+}
+
+void iop_cpu_set_irq(IOPCPU *cpu, uint32_t sources) {
+    if (!cpu) return;
+    cpu->i_stat |= sources;
+    iop_update_irq(cpu);
+}
+
+static int iop_timer_location(uint32_t address, unsigned *timer, unsigned *reg) {
+    uint32_t base = 0u;
+    unsigned index = 0u;
+    if (address >= 0x1F801100u && address < 0x1F801130u) {
+        uint32_t relative = address - 0x1F801100u;
+        index = relative / 0x10u;
+        base = 0x1F801100u + index * 0x10u;
+    } else if (address >= 0x1F801480u && address < 0x1F8014B0u) {
+        uint32_t relative = address - 0x1F801480u;
+        index = 3u + relative / 0x10u;
+        base = 0x1F801480u + (index - 3u) * 0x10u;
+    } else return 0;
+
+    uint32_t offset = (address - base) & ~3u;
+    if (offset != 0u && offset != 4u && offset != 8u) return 0;
+    if (timer) *timer = index;
+    if (reg) *reg = offset / 4u;
+    return 1;
+}
+
+static int iop_internal_read(IOPCPU *cpu, uint32_t address,
+                             unsigned width, uint32_t *value) {
+    uint32_t base = address & ~3u;
+    if (base == IOP_I_STAT || base == IOP_I_MASK || base == IOP_I_CTRL) {
+        uint32_t reg = base == IOP_I_STAT ? cpu->i_stat :
+                       base == IOP_I_MASK ? cpu->i_mask : cpu->i_ctrl;
+        *value = lane_read(reg, address, width);
+        if (base == IOP_I_CTRL) {
+            cpu->i_ctrl &= ~1u; /* Reading I_CTRL disables global IOP IRQs. */
+            iop_update_irq(cpu);
+        }
+        return 1;
+    }
+
+    unsigned timer = 0u, reg = 0u;
+    if (!iop_timer_location(address, &timer, &reg)) return 0;
+    uint32_t stored = reg == 0u ? cpu->timer_count[timer] :
+                      reg == 1u ? cpu->timer_mode[timer] :
+                                  cpu->timer_target[timer];
+    *value = lane_read(stored, address, width);
+    if (reg == 1u) cpu->timer_mode[timer] &= ~((1u << 11) | (1u << 12));
+    if (timer < 3u && width == 4u) *value &= 0xFFFFu;
+    return 1;
+}
+
+static int iop_internal_write(IOPCPU *cpu, uint32_t address,
+                              unsigned width, uint32_t value) {
+    uint32_t base = address & ~3u;
+    unsigned shift = (address & 3u) * 8u;
+    uint32_t lane = (value & width_mask(width)) << shift;
+
+    if (base == IOP_I_STAT) {
+        uint32_t mask = width_mask(width) << shift;
+        cpu->i_stat &= ~(mask & ~lane); /* 0 acknowledges; 1 leaves unchanged. */
+        iop_update_irq(cpu);
+        return 1;
+    }
+    if (base == IOP_I_MASK) {
+        cpu->i_mask = lane_write(cpu->i_mask, address, width, value);
+        iop_update_irq(cpu);
+        return 1;
+    }
+    if (base == IOP_I_CTRL) {
+        cpu->i_ctrl = lane_write(cpu->i_ctrl, address, width, value) & 1u;
+        iop_update_irq(cpu);
+        return 1;
+    }
+
+    unsigned timer = 0u, reg = 0u;
+    if (!iop_timer_location(address, &timer, &reg)) return 0;
+    uint32_t old = reg == 0u ? cpu->timer_count[timer] :
+                   reg == 1u ? cpu->timer_mode[timer] :
+                               cpu->timer_target[timer];
+    uint32_t merged = lane_write(old, address, width, value);
+    uint32_t timer_mask = timer < 3u ? 0xFFFFu : UINT32_MAX;
+    if (reg == 0u) {
+        cpu->timer_count[timer] = merged & timer_mask;
+    } else if (reg == 1u) {
+        /* Mode writes reset the counter and set the readable IRQ-enable bit. */
+        cpu->timer_count[timer] = 0u;
+        cpu->timer_mode[timer] = (merged & 0x000067FFu) | (1u << 10);
+    } else {
+        cpu->timer_target[timer] = merged & timer_mask;
+        if ((cpu->timer_mode[timer] & (1u << 7)) == 0u)
+            cpu->timer_mode[timer] |= 1u << 10;
+    }
+    return 1;
+}
+
+static void iop_tick_timers(IOPCPU *cpu) {
+    for (unsigned timer = 0; timer < 6u; ++timer) {
+        uint32_t mode = cpu->timer_mode[timer];
+        if (mode & (1u << 8)) continue; /* External pixel/HBLANK clock not modeled. */
+        unsigned divider = 1u;
+        if (timer == 2u && (mode & (1u << 9))) divider = 8u;
+        if (timer >= 4u) {
+            unsigned prescale = (mode >> 13) & 3u;
+            static const unsigned divisors[4] = {1u, 8u, 16u, 256u};
+            divider = divisors[prescale];
+        }
+        if (divider > 1u && (cpu->cycles % divider) != 0u) continue;
+
+        const uint32_t mask = timer < 3u ? 0xFFFFu : UINT32_MAX;
+        const uint32_t old = cpu->timer_count[timer] & mask;
+        const uint32_t next = (old + 1u) & mask;
+        const int overflow = next == 0u;
+        const int compare = next == (cpu->timer_target[timer] & mask);
+        cpu->timer_count[timer] = next;
+
+        uint32_t raised = 0u;
+        if (compare) {
+            mode |= 1u << 11;
+            raised |= 1u << 4;
+            if (mode & (1u << 3)) cpu->timer_count[timer] = 0u;
+        }
+        if (overflow) {
+            mode |= 1u << 12;
+            raised |= 1u << 5;
+        }
+        if (raised && (mode & (1u << 10)) &&
+            ((compare && (mode & (1u << 4))) ||
+             (overflow && (mode & (1u << 5))))) {
+            uint32_t irq = timer < 3u ? (1u << (4u + timer)) :
+                                      (1u << (14u + timer - 3u));
+            iop_cpu_set_irq(cpu, irq);
+            if ((mode & (1u << 6)) == 0u) mode &= ~(1u << 10);
+        }
+        cpu->timer_mode[timer] = mode;
+    }
+}
+
 static int bus_read(IOPCPU *cpu, uint32_t address, unsigned width, uint32_t *value) {
     uint32_t physical = 0;
     if (!cpu || !value || (width != 1u && width != 2u && width != 4u)) return 0;
@@ -54,6 +218,7 @@ static int bus_read(IOPCPU *cpu, uint32_t address, unsigned width, uint32_t *val
         else if (width == 2u) *value &= 0xFFFFu;
         return 1;
     }
+    if (iop_internal_read(cpu, address, width, value)) return 1;
     if (!iop_physical(address, &physical)) return 0;
 
     if (cpu->ram && (uint64_t)physical + width <= cpu->ram_size) {
@@ -74,6 +239,7 @@ static int bus_write(IOPCPU *cpu, uint32_t address, unsigned width, uint32_t val
     uint32_t physical = 0;
     if (!cpu || (width != 1u && width != 2u && width != 4u)) return 0;
     if (cpu->bus.write && cpu->bus.write(cpu->bus.opaque, address, width, value)) return 1;
+    if (iop_internal_write(cpu, address, width, value)) return 1;
     if (!iop_physical(address, &physical)) return 0;
     if (cpu->ram && (uint64_t)physical + width <= cpu->ram_size) {
         memcpy(cpu->ram + physical, &value, width);
@@ -263,6 +429,10 @@ void iop_cpu_reset(IOPCPU *cpu) {
     cpu->branch_pc = 0u;
     cpu->delay_slot = 0u;
     cpu->halted = 0u;
+    cpu->i_stat = cpu->i_mask = cpu->i_ctrl = 0u;
+    memset(cpu->timer_count, 0, sizeof(cpu->timer_count));
+    memset(cpu->timer_mode, 0, sizeof(cpu->timer_mode));
+    memset(cpu->timer_target, 0, sizeof(cpu->timer_target));
     /* PRId: R3000-compatible processor family identifier. */
     cpu->cp0[15] = 0x00000010u;
 }
@@ -276,6 +446,13 @@ void iop_cpu_set_pc(IOPCPU *cpu, uint32_t pc) {
     cpu->halted = 0u;
 }
 
+
+void iop_cpu_set_irq(IOPCPU *cpu, uint32_t sources) {
+    if (!cpu) return;
+    cpu->i_stat |= sources;
+    iop_update_irq(cpu);
+}
+
 IOPStepResult iop_cpu_step(IOPCPU *cpu) {
     uint32_t ins = 0u, pc, imm, address, value;
     unsigned op, rs, rt;
@@ -285,6 +462,14 @@ IOPStepResult iop_cpu_step(IOPCPU *cpu) {
     if (!cpu || cpu->halted) return IOP_STEP_BUS_ERROR;
     pc = cpu->pc;
     was_delay = cpu->delay_slot != 0u;
+    iop_update_irq(cpu);
+    if ((cpu->cp0[12] & IOP_STATUS_IE) &&
+        (cpu->cp0[12] & IOP_STATUS_IM2) &&
+        (cpu->cp0[13] & IOP_CAUSE_IP2)) {
+        ++cpu->cycles;
+        iop_tick_timers(cpu);
+        return raise_exception(cpu, IOP_EXC_INT, pc, was_delay, 0u);
+    }
     ++cpu->cycles;
     status = read_aligned(cpu, pc, 4u, pc, was_delay, &ins);
     if (status != IOP_STEP_OK) return status;
@@ -404,6 +589,8 @@ IOPStepResult iop_cpu_step(IOPCPU *cpu) {
     }
 
     cpu->r[0] = 0u;
+    iop_tick_timers(cpu);
+    iop_update_irq(cpu);
     return status;
 }
 
