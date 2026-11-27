@@ -1749,6 +1749,7 @@ static u32 g_syscall_handlers[256];
 static int g_trace_syscalls = 0, g_trace_exceptions = 0, g_trace_mmio = 0;
 static u32 g_guest_pc = 0;
 static u32 g_syscall_count = 0, g_exception_count = 0, g_mmio_trace_count = 0;
+static u32 g_findaddress_trace_count = 0;
 #define PS2_TRACE_EVENT_LIMIT 512u
 #define PS2_MMIO_HOT_SLOTS 128u
 typedef struct {
@@ -1778,6 +1779,7 @@ void ps2_runtime_set_trace(int syscalls, int exceptions, int mmio) {
     g_trace_exceptions = exceptions != 0;
     g_trace_mmio = mmio != 0;
     g_syscall_count = 0;
+    g_findaddress_trace_count = 0;
     g_exception_count = 0;
     g_mmio_trace_count = 0;
     memset(g_mmio_hot, 0, sizeof(g_mmio_hot));
@@ -1819,6 +1821,19 @@ static void ps2_trace_syscall(Ctx* c, s32 nr, u32 id, const char* phase) {
             g_syscall_count, phase, c->pc, nr, id,
             (u32)c->r[4].lo, (u32)c->r[5].lo, (u32)c->r[6].lo,
             (u32)c->r[7].lo, (u32)c->r[2].lo, g_current_tid);
+}
+
+static void ps2_trace_find_address(Ctx* c, u32 start, u32 end, u32 target, u32 result) {
+    if (!g_trace_syscalls) return;
+    const u32 count = ++g_findaddress_trace_count;
+    /* Keep the diagnostic useful after the generic syscall trace is capped. */
+    if (count > 64u && (count % 10000u) != 0u) return;
+    const u32 ra = (u32)c->r[31].lo;
+    const u32 caller = ra >= 8u ? ra - 8u : 0u;
+    fprintf(stderr,
+            "[trace:findaddress] #%u pc=%08X caller=%08X ra=%08X start=%08X end=%08X target=%08X a3=%08X result=%08X tid=%u\\n",
+            count, c->pc, caller, ra, start, end, target,
+            (u32)c->r[7].lo, result, g_current_tid);
 }
 
 static void ps2_trace_exception(const char* kind, Ctx* c, u32 pc, u32 word,
@@ -2377,8 +2392,13 @@ void ps2_syscall(Ctx* c) {
         if (a0 >= 256u) result = -22;
         else { g_syscall_handlers[a0] = a1; result = 0; }
         break;
-    case 131: /* FindAddress: a0=start, a1=end, a2=word to find; return matching address or 0 */
-        result = (s32)ps2_find_address(a0, a1, (u32)c->r[6].lo); break;
+    case 131: { /* FindAddress: a0=start, a1=end, a2=word to find; return matching address or 0 */
+        const u32 target = (u32)c->r[6].lo;
+        const u32 found = ps2_find_address(a0, a1, target);
+        ps2_trace_find_address(c, a0, a1, target, found);
+        result = (s32)found;
+        break;
+    }
     case 50: /* SleepThread requires a scheduler */
     case 51: /* WakeupThread */
     case 53: /* CancelWakeupThread */
