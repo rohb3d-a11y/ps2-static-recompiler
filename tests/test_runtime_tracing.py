@@ -116,6 +116,17 @@ def main() -> int:
         if "[trace:mmio-hot] pc=0010000C addr=1000B000 op=read width=32 repeats=3" not in mmio_run.stdout:
             raise SystemExit("MMIO poll hotspot summary did not identify the repeated read")
 
+        # End-to-end EE <-> IOP SIF DMA over the shared FIFO and runtime MMIO path.
+        sif_dma_runner = work / "sif_dma_runtime_runner"
+        run([gcc, "-std=c11", "-O0", "-DPS2_NO_GS", "-DPS2_RUNTIME_NO_MAIN",
+             "-I", mmio_out, *generated_sources(mmio_out),
+             ROOT / "tests/sif_dma_runtime_harness.c", "-lm", "-o", sif_dma_runner],
+            cwd=ROOT)
+        sif_dma_run = run([sif_dma_runner], cwd=ROOT, capture=True)
+        if "Runtime EE<->IOP SIF0/SIF1 DMA payload and completion: PASS" not in sif_dma_run.stdout:
+            print("SIF DMA integration output:\\n" + sif_dma_run.stdout)
+            raise SystemExit("EE/IOP SIF DMA integration did not transfer both payloads")
+
         # The translator CLI must pass a private BIOS path and bounded IOP
         # instruction budget through to the generated runtime executable.
         boot_elf = work / "iop_boot_ee.elf"
