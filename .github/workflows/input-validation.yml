@@ -13,6 +13,9 @@ on:
     paths:
       - "tools/validate_ps2_inputs.py"
       - "tests/test_validate_ps2_inputs.py"
+      - "vu0_micro/sif.c"
+      - "vu0_micro/sif.h"
+      - "tests/sif_harness.c"
       - ".github/workflows/input-validation.yml"
 
 jobs:
