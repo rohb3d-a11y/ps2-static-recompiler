@@ -1686,12 +1686,14 @@ static const char* RUNTIME_C = R"(#include "ps2_runtime.h"
 #include "vu1_core.h"
 #include "vif1.h"
 #include "dma1.h"
+#include "sif.h"
 #include "vu0_micro.c"
 #include "vif0.c"
 #include "dma0.c"
 #include "vu1_core.c"
 #include "vif1.c"
 #include "dma1.c"
+#include "sif.c"
 u8 ps2_ram[PS2_RAM_SIZE];
 static DMA0State g_dma0;
 static VU0State g_vu0;
@@ -1699,6 +1701,7 @@ static VIF0State g_vif0;
 static DMA1State g_dma1;
 static VU1State g_vu1;
 static VIF1State g_vif1;
+static SIFState g_sif;
 static int g_vu0_initialized = 0;
 static int g_vu1_initialized = 0;
 static void ps2_vu0_runtime_init(void);
@@ -1926,6 +1929,10 @@ static int ps2_mem_span(u32 addr, u32 bytes, u8** out) {
         return 1;
     }
     u32 phys = PS2_PHYS(addr);
+    if (phys >= 0x1C000000u && (u64)phys + bytes <= 0x1C200000u) {
+        *out = g_sif.iop_ram + (phys - 0x1C000000u);
+        return 1;
+    }
     if ((u64)phys + bytes > PS2_RAM_SIZE) return 0;
     *out = ps2_ram + phys;
     return 1;
@@ -2444,6 +2451,11 @@ u64 hw_read(u32 a, int size) {
     }
     if (ps2_mem_span(a, (u32)size, &mem)) { memcpy(&v, mem, (size_t)size); return v; }
     u32 p = PS2_PHYS(a);
+    if (p >= SIF_EE_REG_BASE && p <= SIF_EE_REG_BASE + SIF_REG_BD6) {
+        u32 base = SIF_EE_REG_BASE + ((p - SIF_EE_REG_BASE) & ~3u);
+        u32 value = sif_read_ee_reg(&g_sif, base);
+        return mmio_read32_part(base, p, size, value);
+    }
     if (p >= 0x12001000u && p < 0x12001004u) {
         static u32 n;
         g_gs_csr ^= 8u;
@@ -2492,6 +2504,14 @@ void hw_write(u32 a, u64 v, int size) {
     }
     if (ps2_mem_span(a, (u32)size, &mem)) { memcpy(mem, &v, (size_t)size); return; }
     u32 p = PS2_PHYS(a);
+    if (p >= SIF_EE_REG_BASE && p <= SIF_EE_REG_BASE + SIF_REG_BD6) {
+        u32 base = SIF_EE_REG_BASE + ((p - SIF_EE_REG_BASE) & ~3u);
+        u32 oldv = sif_read_ee_reg(&g_sif, base);
+        u32 merged = mmio_merge32_part(base, p, size, oldv, v);
+        if (sif_write_ee_reg(&g_sif, base, merged) != SIF_OK)
+            ps2_runtime_error("SIF register write failed", base, merged);
+        return;
+    }
     if (p >= 0x12001000u && p < 0x12001004u) {
         u32 clear = (u32)mmio_read32_part(0x12001000u, p, size, (u32)v);
         g_gs_csr &= ~clear; return;
@@ -2735,6 +2755,7 @@ int main(int argc, char** argv) {
         } else { fprintf(stderr, "unknown runner option: %s\n", argv[i]); return 2; }
     }
     ps2_runtime_set_trace(trace_syscalls, trace_exceptions, trace_mmio);
+    sif_init(&g_sif);
     const char* env_root = getenv("PS2_IOP_ROOT");
     if (env_root && *env_root) (void)ps2_iop_set_root(env_root);
     u32 entry = 0;
