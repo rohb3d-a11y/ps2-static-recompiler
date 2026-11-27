@@ -5,6 +5,8 @@
 
 #include "../vu0_micro/iop_elf.h"
 
+#define TEST_IOP_RAM_SIZE (2u * 1024u * 1024u)
+
 static void put16(uint8_t *p, uint16_t v) {
     p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8);
 }
@@ -125,7 +127,7 @@ static size_t make_exec_elf(uint8_t *file, size_t capacity) {
 }
 
 static void test_et_rel_sections_and_mips_relocations(void) {
-    uint8_t file[1024], ram[IOP_RAM_DEFAULT_SIZE] = {0};
+    uint8_t file[1024], ram[TEST_IOP_RAM_SIZE] = {0};
     IOPElfImage image;
     size_t bytes = make_relocatable_elf(file, sizeof(file));
     IOPElfResult result = iop_elf_load(file, bytes, ram, sizeof(ram),
@@ -144,7 +146,7 @@ static void test_et_rel_sections_and_mips_relocations(void) {
 }
 
 static void test_et_exec_segments_and_bss(void) {
-    uint8_t file[128], ram[IOP_RAM_DEFAULT_SIZE] = {0};
+    uint8_t file[128], ram[TEST_IOP_RAM_SIZE] = {0};
     IOPElfImage image;
     size_t bytes = make_exec_elf(file, sizeof(file));
     IOPElfResult result = iop_elf_load(file, bytes, ram, sizeof(ram),
@@ -157,7 +159,7 @@ static void test_et_exec_segments_and_bss(void) {
 }
 
 static void test_rejects_bad_machine_and_truncated_elf(void) {
-    uint8_t file[128], ram[IOP_RAM_DEFAULT_SIZE] = {0};
+    uint8_t file[128], ram[TEST_IOP_RAM_SIZE] = {0};
     IOPElfImage image;
     size_t bytes = make_exec_elf(file, sizeof(file));
     put16(file + 18, 3u);
