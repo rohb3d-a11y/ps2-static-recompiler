@@ -60,3 +60,9 @@ Trace scope and HLE caveats
 Tracing covers EE syscall entry/return, ERET, BREAK, unsupported-instruction traps, and unmapped MMIO accesses. It is bounded to 512 printed events per trace stream while counters continue. This is not a full exception/interrupt-vector implementation.
 The HLE thread table does not provide EE context switching; StartThread and blocking waits/sleeps remain unsupported. The IOP file bridge maps selected IOP-style paths into a host directory and is not a complete IOP/SIF/CDVD subsystem.
 These tests use synthetic ELF fixtures. They do not verify BIOS boot, retail Vice City startup, title screen, or gameplay.
+
+Repeated MMIO polling diagnostics
+----------------------------------
+MMIO hotspot summary CI: PASS — GitHub Actions run 46022171652 (commit be87fbbfd9cf23e1e0506e5b423c9e33c632273d).
+A bounded synthetic EE loop performs three 32-bit reads from the same unmapped address. The trace reports the actual guest load PC (0x0010000C), address (0x1000B000), width (32), total count (3), and a repeated-access hotspot summary.
+The test confirms diagnostic aggregation only; it does not infer that an address is a real PS2 IOP/SIF register or validate retail-game boot.
