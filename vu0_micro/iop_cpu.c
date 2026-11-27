@@ -31,6 +31,10 @@ static void reg_write(IOPCPU *cpu, unsigned index, uint32_t value) {
 }
 
 static int iop_physical(uint32_t address, uint32_t *physical) {
+    if (address >= 0x1C000000u && address < 0x1C200000u) {
+        *physical = address - 0x1C000000u;
+        return 1;
+    }
     if (address >= 0x80000000u && address < 0xC0000000u) {
         *physical = address & 0x1FFFFFFFu;
         return 1;
@@ -52,7 +56,7 @@ static int bus_read(IOPCPU *cpu, uint32_t address, unsigned width, uint32_t *val
     }
     if (!iop_physical(address, &physical)) return 0;
 
-    if ((uint64_t)physical + width <= cpu->ram_size) {
+    if (cpu->ram && (uint64_t)physical + width <= cpu->ram_size) {
         *value = 0;
         memcpy(value, cpu->ram + physical, width);
         return 1;
@@ -71,7 +75,7 @@ static int bus_write(IOPCPU *cpu, uint32_t address, unsigned width, uint32_t val
     if (!cpu || (width != 1u && width != 2u && width != 4u)) return 0;
     if (cpu->bus.write && cpu->bus.write(cpu->bus.opaque, address, width, value)) return 1;
     if (!iop_physical(address, &physical)) return 0;
-    if ((uint64_t)physical + width <= cpu->ram_size) {
+    if (cpu->ram && (uint64_t)physical + width <= cpu->ram_size) {
         memcpy(cpu->ram + physical, &value, width);
         return 1;
     }
@@ -97,7 +101,6 @@ static IOPStepResult raise_exception(IOPCPU *cpu, uint32_t code,
         ? IOP_BEV_EXCEPTION_VECTOR : IOP_EXCEPTION_VECTOR;
     cpu->next_pc = cpu->pc + 4u;
     cpu->delay_slot = 0u;
-    ++cpu->cycles;
     cpu->r[0] = 0u;
     return IOP_STEP_EXCEPTION;
 }
@@ -158,7 +161,7 @@ static IOPStepResult execute_special(IOPCPU *cpu, uint32_t ins,
         return branch_to(cpu, a, pc, delay);
     case 0x09:                                                               /* JALR */
         if (delay) return raise_exception(cpu, IOP_EXC_RI, pc, delay, 0u);
-        reg_write(cpu, rd ? rd : 31u, pc + 8u);
+        reg_write(cpu, rd, pc + 8u);
         return branch_to(cpu, a, pc, delay);
     case 0x0C: return raise_exception(cpu, IOP_EXC_SYS, pc, delay, 0u);
     case 0x0D: return raise_exception(cpu, IOP_EXC_BP, pc, delay, 0u);
@@ -283,6 +286,7 @@ IOPStepResult iop_cpu_step(IOPCPU *cpu) {
     if (!cpu || cpu->halted) return IOP_STEP_BUS_ERROR;
     pc = cpu->pc;
     was_delay = cpu->delay_slot != 0u;
+    ++cpu->cycles;
     status = read_aligned(cpu, pc, 4u, pc, was_delay, &ins);
     if (status != IOP_STEP_OK) return status;
 
@@ -290,7 +294,6 @@ IOPStepResult iop_cpu_step(IOPCPU *cpu) {
     cpu->pc = cpu->next_pc;
     cpu->next_pc += 4u;
     cpu->delay_slot = 0u;
-    ++cpu->cycles;
 
     op = ins >> 26;
     rs = (ins >> 21) & 31u;
