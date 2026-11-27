@@ -1,0 +1,47 @@
+PS2 Static Recompiler v16.24-dev — Verification report
+======================================================
+
+Builds
+------
+Translator: PASS — GCC/G++ C++17 strict diagnostics, including -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Wformat=2 -Wnull-dereference -Werror.
+Generated runtime: PASS — GCC C11 strict diagnostics on the synthetic runtime integration harness.
+
+New VU1 / VIF1 / DMA1 tests
+--------------------------
+VU1 independent state and 16 KiB micro/data memory: PASS (ASan/UBSan).
+VU1 MPG bounds and truncated payload handling: PASS (ASan/UBSan).
+VU1 micro-interpreter subset: PASS (ASan/UBSan) for tested Upper arithmetic, selected EFU/P operations, WAITP/MFP, R-LFSR operations, XTOP/XITOP, I-bit, XGKICK callback, and strict unsupported-op trap.
+VIF1 parser subset: PASS (ASan/UBSan) for MPG/MSCAL, selected UNPACK formats including V4-5, CL/WL cycle handling, ROW/COL masking, DIRECT/DIRECTHL streaming, split command input, and selected MMIO.
+DMA1 channel subset: PASS (ASan/UBSan) for normal transfer, REFE/CNT/NEXT/REF/REFS/CALL/RET/END chain handling, TTE/TIE, bounds and error cases.
+Generated runtime integration: PASS — EE RAM -> DMA1 MMIO -> VIF1 stream -> VU1 UNPACK -> VU1 data-memory write. This test uses PS2_NO_GS; it validates packet transfer plumbing and memory delivery, not rendered GPU output.
+
+Existing regression tests
+-------------------------
+VU0 micro harness: PASS (ASan/UBSan).
+VIF0 command/MPG/UNPACK/DIRECT harness: PASS (ASan/UBSan).
+DMA0 normal/chain harness: PASS (ASan/UBSan).
+DMA0 -> VIF0 -> VU0 runtime integration: PASS.
+MMI/FPU/COP0/COP2 harness: PASS; sanitizer variant: PASS.
+Extended MMI0/MMI2/MMI3/SA/QFSRV semantic regression: PASS (non-sanitized).
+VU0 macro arithmetic regression: PASS (non-sanitized).
+Runtime/IOP/MMIO/syscall regression: PASS; sanitizer variant: PASS.
+GS/GIF CPU-side regression: PASS (non-sanitized; D3D11 source syntax checked with local mock headers only).
+Strict/permissive unsupported-op behavior: PASS (permissive continues and counts the trap; strict aborts; CLI preserves failure status).
+COP0 ERET dynamic transfer: PASS.
+Malformed ELF rejection: PASS for translator and runtime loader.
+VCALLMS/VCALLMSR decode regression: PASS.
+
+Execution note
+--------------
+The monolithic tests/run_tests.py invocation exceeded the command environment's approximately 300-second execution limit during later legacy-fixture compilation. The test prefix was executed successfully, and the deferred unsupported-op, strict-mode, ERET, malformed-ELF, and VCALLMS/VCALLMSR checks were then executed separately and passed. The legacy extended-MMI, VU0-macro and GS/GIF tests are retained as non-sanitized regressions; sanitizer builds of those older fixtures were omitted from the runner because they exceeded the environment build-time limit. The new VU1/VIF1/DMA1 module tests remain sanitizer-enabled.
+
+Known limitations — not verified
+---------------------------------
+- This is not a complete or cycle-accurate VU1 implementation. Upper/Lower opcode coverage is partial; pipeline hazards, dual-issue conflicts, exact EFU rounding/exceptions, all flags, and all branch corner cases are not complete.
+- VIF1 control/status stop/stall/interrupt handling, full path arbitration, and all command edge cases are incomplete.
+- DMA1 does not yet model full DMAC D_STAT/INTC integration, complete channel arbitration, backpressure, stall controls, or hardware timing.
+- XGKICK plumbing reaches the runtime GIF/GS entry point, but actual XGKICK rendering on a real Windows/D3D11 GPU has not been verified.
+- BIOS/kernel boot, full IOP behavior, audio, full DMA/GS fidelity, and full retail Vice City boot/gameplay are not verified. A prior bounded boot probe did not reach the title screen.
+- Historical static analysis of the supplied Vice City ELF is not a substitute for a new end-to-end retail run against the current build.
+
+No BIOS image or retail game ELF is included in this archive.
