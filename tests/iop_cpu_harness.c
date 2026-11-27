@@ -166,12 +166,47 @@ static void test_iop_cpu_sif_mailbox(void) {
     assert(sif_read_ee_reg(&sif, SIF_EE_REG_BASE + SIF_REG_SMFLAG) == 0x12340000u);
 }
 
+
+static void test_iop_interrupt_delivery_and_timer_compare(void) {
+    uint8_t ram[IOP_RAM_DEFAULT_SIZE] = {0};
+    IOPCPU cpu;
+    put32(ram, 0x3000u, 0x00000000u);
+    put32(ram, 0x3004u, 0x00000000u);
+    iop_cpu_init(&cpu, ram, sizeof(ram), NULL, 0u, NULL);
+    iop_cpu_set_pc(&cpu, 0x3000u);
+    cpu.i_ctrl = 1u;
+    cpu.i_mask = 1u << 4;
+    cpu.cp0[12] = (1u << 0) | (1u << 10); /* IEc + IM2 */
+    iop_cpu_set_irq(&cpu, 1u << 4);
+    assert((cpu.cp0[13] & (1u << 10)) != 0u);
+    assert(iop_cpu_step(&cpu) == IOP_STEP_EXCEPTION);
+    assert(cpu.last_exception == 0u);
+    assert(cpu.cp0[14] == 0x3000u);
+    assert((cpu.cp0[13] & (1u << 10)) != 0u);
+    assert(cpu.pc == IOP_EXCEPTION_VECTOR);
+
+    /* Timer0 compare after two IOP instruction ticks raises IRQ4. */
+    iop_cpu_reset(&cpu);
+    iop_cpu_set_pc(&cpu, 0x3000u);
+    cpu.timer_target[0] = 2u;
+    cpu.timer_mode[0] = (1u << 4) | (1u << 10); /* compare IRQ + IRQ enable */
+    cpu.i_ctrl = 1u;
+    cpu.i_mask = 1u << 4;
+    assert(iop_cpu_step(&cpu) == IOP_STEP_OK);
+    assert(iop_cpu_step(&cpu) == IOP_STEP_OK);
+    assert(cpu.timer_count[0] == 2u);
+    assert((cpu.timer_mode[0] & (1u << 11)) != 0u);
+    assert((cpu.i_stat & (1u << 4)) != 0u);
+    assert((cpu.cp0[13] & (1u << 10)) != 0u);
+}
+
 int main(void) {
     test_arithmetic_memory_and_delay_slots();
     test_bios_reset_vector_alias();
     test_exception_in_delay_slot();
     test_signed_overflow_exception();
     test_iop_cpu_sif_mailbox();
+    test_iop_interrupt_delivery_and_timer_compare();
     puts("IOP R3000A + SIF integration tests: PASS");
     return 0;
 }
