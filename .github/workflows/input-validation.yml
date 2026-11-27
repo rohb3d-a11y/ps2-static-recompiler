@@ -5,6 +5,9 @@ on:
     paths:
       - "tools/validate_ps2_inputs.py"
       - "tests/test_validate_ps2_inputs.py"
+      - "vu0_micro/sif.c"
+      - "vu0_micro/sif.h"
+      - "tests/sif_harness.c"
       - ".github/workflows/input-validation.yml"
   pull_request:
     paths:
@@ -22,5 +25,10 @@ jobs:
           python-version: "3.12"
       - name: Run validator unit tests
         run: python3 tests/test_validate_ps2_inputs.py
+      - name: Test SIF HLE transfer and register model
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror \\
+            tests/sif_harness.c vu0_micro/sif.c -o /tmp/sif_harness
+          /tmp/sif_harness
       - name: Check command-line interface
         run: python3 tools/validate_ps2_inputs.py --help
