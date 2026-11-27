@@ -1663,6 +1663,10 @@ int ps2_iop_write(int fd, const void* src, u32 bytes);
 s64 ps2_iop_seek(int fd, s64 offset, int origin);
 int ps2_iop_close(int fd);
 int ps2_iop_boot(const char* bios_path);
+void ps2_runtime_sif_dma_test_init(void);
+int ps2_runtime_iop_dma_test_write(u32 address, u32 value);
+int ps2_runtime_iop_dma_test_read(u32 address, u32* value);
+u8* ps2_runtime_iop_ram_test_ptr(void);
 u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase);
 int ps2_iop_load_irx(const char* module_path);
 int ps2_iop_link_irx_imports(void);
@@ -2869,6 +2873,28 @@ static void ps2_ee_sif_dma_write(u32 address, u64 value, int size, u32 base) {
         ps2_ee_sif_dma_service();
     }
 }
+
+void ps2_runtime_sif_dma_test_init(void) {
+    IOPDmaBus bus;
+    memset(&g_sif, 0, sizeof(g_sif));
+    sif_init(&g_sif);
+    memset(&g_ee_sif0, 0, sizeof(g_ee_sif0));
+    memset(&g_ee_sif1, 0, sizeof(g_ee_sif1));
+    g_ee_d_ctrl = 1u;
+    g_ee_d_stat = 0u;
+    bus.opaque = NULL;
+    bus.read_memory = ps2_iop_dma_read_memory;
+    bus.write_memory = ps2_iop_dma_write_memory;
+    bus.raise_irq = ps2_iop_dma_raise_irq;
+    iop_dma_init(&g_iop_dma, &g_sif, &bus);
+}
+int ps2_runtime_iop_dma_test_write(u32 address, u32 value) {
+    return iop_dma_write_register(&g_iop_dma, address, 4u, value);
+}
+int ps2_runtime_iop_dma_test_read(u32 address, u32* value) {
+    return iop_dma_read_register(&g_iop_dma, address, 4u, value);
+}
+u8* ps2_runtime_iop_ram_test_ptr(void) { return g_sif.iop_ram; }
 
 static int ps2_iop_read_file(const char* path, u8** bytes, size_t* size) {
     FILE* f = fopen(path, "rb");
