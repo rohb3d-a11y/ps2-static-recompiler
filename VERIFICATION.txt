@@ -66,3 +66,17 @@ Repeated MMIO polling diagnostics
 MMIO hotspot summary CI: PASS — GitHub Actions run 46022171652 (commit be87fbbfd9cf23e1e0506e5b423c9e33c632273d).
 A bounded synthetic EE loop performs three 32-bit reads from the same unmapped address. The trace reports the actual guest load PC (0x0010000C), address (0x1000B000), width (32), total count (3), and a repeated-access hotspot summary.
 The test confirms diagnostic aggregation only; it does not infer that an address is a real PS2 IOP/SIF register or validate retail-game boot.
+
+SIF / IOP HLE groundwork
+------------------------
+SIF unit CI: PASS — GitHub Actions run 46026822276 (commit 85baab4e1a6bdd978d4dfeff13b7aded436da9b8).
+Generated runtime trace/build CI: PASS — GitHub Actions run 46026885764 (commit 21770025d5fea376606fb9e7237da6c549a34716).
+Coverage: 2 MiB IOP RAM backing store and 0x1C000000 EE-visible alias; SIF EE/IOP mailbox registers at 0x1000F200 / 0x1D000000; directional MSFLAG/SMFLAG set/acknowledge behavior; bounded synchronous SIF DMA descriptor copies; full descriptor-list validation before writes; EE cached/uncached aliases; completion ID tracking.
+Not implemented by this subset: real SIF0/SIF1 FIFO timing, DMAC channel 5/6/7 chain/tag scheduling, DICR/DICR2 and IOP interrupt delivery, IOP CPU execution, SIFCMD/SIFRPC, BIOS IRX module loader, CDVD and audio.
+The SIF harness and generated-runtime compilation pass; this does not establish that retail Vice City boots.
+
+Retail ELF probe result
+-----------------------
+GitHub Actions run 46024479884 downloaded and validated the actual user-supplied SLUS_205.52 ELF (3,907,760 bytes; ELF32 little-endian MIPS; entry 0x00100008) and built the translator/runtime successfully.
+The original run used a 300-second execution bound and reached 1,130 FindAddress syscall events at guest PC 0x0011BCD4 (512 printed events per trace stream). It did not reach a title screen. The workflow step is marked continue-on-error, so the overall Actions job success means the diagnostic job completed and uploaded its artifact, not that the game booted.
+The retail workflow now allows a 1,500-second run and can optionally download a user-provided BIOS via the PS2_BIOS_URL Actions secret. BIOS bytes are never uploaded as artifacts.
