@@ -1,0 +1,23 @@
+name: PS2 runtime trace tests
+
+on:
+  push:
+    paths:
+      - "projectv16.cpp"
+      - "tests/test_runtime_tracing.py"
+      - ".github/workflows/runtime-tracing.yml"
+  pull_request:
+    paths:
+      - "projectv16.cpp"
+      - "tests/test_runtime_tracing.py"
+      - ".github/workflows/runtime-tracing.yml"
+
+jobs:
+  runtime-tracing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install C/C++ toolchain
+        run: sudo apt-get update && sudo apt-get install -y build-essential
+      - name: Run end-to-end trace tests
+        run: python3 tests/test_runtime_tracing.py
