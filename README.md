@@ -87,3 +87,30 @@ This is a **real, tested execution subset**, not complete hardware emulation. VU
 - The Vice City title screen has not been reached in a verified run; no actual game boot or gameplay is claimed.
 - Passing synthetic tests validates only the tested instruction/device subsets, not all retail microprograms or hardware behavior.
 - The BIOS is not bundled. The game split archive has not been downloaded and extracted in this workspace.
+
+## Local retail input validation
+
+Keep console firmware and retail game files outside Git. Do not commit BIOS dumps,
+ELF executables, disc images, or split archive parts to this repository.
+
+Before attempting a retail boot, validate locally supplied inputs:
+
+\`\`\`bash
+python3 tools/validate_ps2_inputs.py \\
+  --elf /path/to/SLUS_205.52 \\
+  --bios /path/to/scph77001-us.bin \\
+  --parts /path/to/game.7z.001 /path/to/game.7z.002 \\
+          /path/to/game.7z.003 /path/to/game.7z.004 /path/to/game.7z.005 \\
+  --test-archive \\
+  --json ps2-input-report.json
+
+python3 tests/test_validate_ps2_inputs.py
+\`\`\`
+
+The validator checks ELF32 little-endian MIPS headers, executable entry-point
+coverage, PT_LOAD bounds, BIOS file size and SHA-256, split-part numbering and
+missing parts. If 7-Zip is installed, \`--test-archive\` also checks archive
+integrity. A structurally valid BIOS/ELF does not establish that the emulator
+can boot the game; BIOS/kernel, IOP, CDVD, SIF, interrupts, VU, DMA, VIF, GS,
+and audio integration still need end-to-end verification.
+
