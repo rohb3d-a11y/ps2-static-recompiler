@@ -1720,6 +1720,12 @@ static int g_trace_syscalls = 0, g_trace_exceptions = 0, g_trace_mmio = 0;
 static u32 g_guest_pc = 0;
 static u32 g_syscall_count = 0, g_exception_count = 0, g_mmio_trace_count = 0;
 #define PS2_TRACE_EVENT_LIMIT 512u
+#define PS2_MMIO_HOT_SLOTS 128u
+typedef struct {
+    u32 pc, address, count;
+    int width, is_write, used;
+} Ps2MmioHot;
+static Ps2MmioHot g_mmio_hot[PS2_MMIO_HOT_SLOTS];
 
 #define IOP_FILE_SLOTS 32
 static FILE* g_iop_files[IOP_FILE_SLOTS];
@@ -1744,11 +1750,31 @@ void ps2_runtime_set_trace(int syscalls, int exceptions, int mmio) {
     g_syscall_count = 0;
     g_exception_count = 0;
     g_mmio_trace_count = 0;
+    memset(g_mmio_hot, 0, sizeof(g_mmio_hot));
 }
 u32 ps2_runtime_get_syscall_count(void) { return g_syscall_count; }
 u32 ps2_runtime_get_exception_count(void) { return g_exception_count; }
 u32 ps2_runtime_get_mmio_trace_count(void) { return g_mmio_trace_count; }
 void ps2_runtime_set_pc(u32 pc) { g_guest_pc = pc; }
+static void ps2_trace_mmio_hotspots(void) {
+    if (!g_trace_mmio) return;
+    u32 emitted = 0;
+    for (u32 rank = 0; rank < 8u; ++rank) {
+        Ps2MmioHot* best = NULL;
+        for (u32 i = 0; i < PS2_MMIO_HOT_SLOTS; ++i) {
+            Ps2MmioHot* candidate = &g_mmio_hot[i];
+            if (!candidate->used || candidate->count < 2u) continue;
+            if (!best || candidate->count > best->count) best = candidate;
+        }
+        if (!best) break;
+        fprintf(stderr, "[trace:mmio-hot] pc=%08X addr=%08X op=%s width=%d repeats=%u\\n",
+                best->pc, best->address, best->is_write ? "write" : "read",
+                best->width, best->count);
+        best->used = 0;
+        ++emitted;
+    }
+    if (!emitted) fprintf(stderr, "[trace:mmio-hot] no repeated unmapped MMIO accesses\\n");
+}
 
 static void ps2_trace_syscall(Ctx* c, s32 nr, u32 id, const char* phase) {
     if (strcmp(phase, "enter") == 0) ++g_syscall_count;
@@ -1783,6 +1809,30 @@ static void ps2_trace_exception(const char* kind, Ctx* c, u32 pc, u32 word,
 static void ps2_trace_unmapped_mmio(const char* operation, u32 address, int size, u64 value) {
     ++g_mmio_trace_count;
     if (!g_trace_mmio) return;
+    const int is_write = strcmp(operation, "write") == 0;
+    Ps2MmioHot* hot = NULL;
+    Ps2MmioHot* free_slot = NULL;
+    for (u32 i = 0; i < PS2_MMIO_HOT_SLOTS; ++i) {
+        Ps2MmioHot* candidate = &g_mmio_hot[i];
+        if (candidate->used && candidate->pc == g_guest_pc &&
+            candidate->address == address && candidate->width == size * 8 &&
+            candidate->is_write == is_write) {
+            hot = candidate;
+            break;
+        }
+        if (!candidate->used && !free_slot) free_slot = candidate;
+    }
+    if (!hot) hot = free_slot;
+    if (hot) {
+        if (!hot->used) {
+            hot->pc = g_guest_pc;
+            hot->address = address;
+            hot->width = size * 8;
+            hot->is_write = is_write;
+            hot->used = 1;
+        }
+        ++hot->count;
+    }
     if (g_mmio_trace_count > PS2_TRACE_EVENT_LIMIT) {
         if (g_mmio_trace_count == PS2_TRACE_EVENT_LIMIT + 1u)
             fprintf(stderr, "[trace:mmio] further unmapped accesses suppressed (counting continues)\n");
@@ -2703,6 +2753,7 @@ int main(int argc, char** argv) {
     fprintf(stderr, "[ps2] run finished: unimplemented=%u unmapped-mmio=%u strict=%d syscalls=%u exceptions=%u traced-mmio=%u\n",
             g_unimpl_count, g_hw_unmapped_count, g_strict_mode,
             g_syscall_count, g_exception_count, g_mmio_trace_count);
+    ps2_trace_mmio_hotspots();
     return 0;
 }
 #endif /* PS2_RUNTIME_NO_MAIN */
