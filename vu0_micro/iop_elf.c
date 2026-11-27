@@ -15,6 +15,9 @@
 #define SHT_STRTAB 3u
 #define SHT_NOBITS 8u
 #define SHT_REL 9u
+#define SHT_IOPMOD 0x70000080u
+#define IRX_IMPORT_MAGIC 0x41E00000u
+#define IRX_EXPORT_MAGIC 0x41C00000u
 #define SHF_ALLOC 0x2u
 #define SHN_UNDEF 0u
 #define SHN_ABS 0xFFF1u
@@ -332,6 +335,8 @@ IOPElfResult iop_elf_load(const uint8_t *file, size_t file_size,
     uint32_t addresses[IOP_ELF_MAX_SECTIONS];
     uint32_t cursor, low = UINT32_MAX, high = 0u, gp = 0u, entry_point = 0u;
     int have_entry = 0;
+    int have_iopmod = 0;
+    uint32_t iopmod_index = UINT32_MAX;
 
     if (!file || !iop_ram || !image || file_size < ELF_HEADER_SIZE)
         return IOP_ELF_ERR_ARGUMENT;
@@ -355,7 +360,7 @@ IOPElfResult iop_elf_load(const uint8_t *file, size_t file_size,
     if (type == IOP_ELF_ET_EXEC)
         return load_exec(file, file_size, iop_ram, ram_size,
                          phoff, phentsize, phnum, entry, image);
-    if (type != IOP_ELF_ET_REL || shnum == 0u || shnum > IOP_ELF_MAX_SECTIONS ||
+    if ((type != IOP_ELF_ET_REL && type != IOP_ELF_ET_IRX) || shnum == 0u || shnum > IOP_ELF_MAX_SECTIONS ||
         shentsize < ELF_SECTION_HEADER_SIZE ||
         !span_ok(file_size, shoff, (uint32_t)((uint64_t)shentsize * shnum)))
         return IOP_ELF_ERR_FORMAT;
@@ -367,6 +372,11 @@ IOPElfResult iop_elf_load(const uint8_t *file, size_t file_size,
         if (sections[i].type != SHT_NOBITS &&
             !span_ok(file_size, sections[i].offset, sections[i].size))
             return IOP_ELF_ERR_BOUNDS;
+        if (sections[i].type == SHT_IOPMOD) {
+            if (sections[i].size < 27u) return IOP_ELF_ERR_FORMAT;
+            have_iopmod = 1;
+            iopmod_index = i;
+        }
     }
 
     cursor = load_address;
@@ -420,6 +430,29 @@ IOPElfResult iop_elf_load(const uint8_t *file, size_t file_size,
         ram_size, sections, addresses, shnum, resolve_symbol, resolve_opaque, gp);
     if (reloc_result != IOP_ELF_OK) return reloc_result;
 
+    if (type == IOP_ELF_ET_IRX) {
+        if (!have_iopmod || iopmod_index >= shnum) return IOP_ELF_ERR_FORMAT;
+        const ElfSection *meta_section = &sections[iopmod_index];
+        const uint8_t *meta = file + meta_section->offset;
+        if (addresses[iopmod_index] != UINT32_MAX &&
+            ram_span(ram_size, addresses[iopmod_index], meta_section->size))
+            meta = iop_ram + ram_offset(addresses[iopmod_index]);
+        uint32_t meta_entry = get32(meta + 4u);
+        uint32_t meta_gp = get32(meta + 8u);
+        image->module_version = get16(meta + 24u);
+        const uint8_t *name_end = (const uint8_t *)memchr(meta + 26u, 0, meta_section->size - 26u);
+        if (!name_end) return IOP_ELF_ERR_FORMAT;
+        size_t name_length = (size_t)(name_end - (meta + 26u));
+        if (name_length >= sizeof(image->module_name)) name_length = sizeof(image->module_name) - 1u;
+        memcpy(image->module_name, meta + 26u, name_length);
+        image->module_name[name_length] = 0;
+        if (!have_entry && meta_entry != 0u) {
+            entry_point = meta_entry;
+            have_entry = 1;
+        }
+        if (meta_gp != 0u) gp = meta_gp;
+    }
+
     if (!have_entry) {
         for (uint32_t i = 0; i < shnum; ++i) {
             if ((sections[i].flags & SHF_ALLOC) && sections[i].type == SHT_PROGBITS) {
@@ -438,6 +471,119 @@ IOPElfResult iop_elf_load(const uint8_t *file, size_t file_size,
     image->load_end = high;
     image->section_count = shnum;
     for (uint32_t i = 0; i < shnum; ++i) image->section_addresses[i] = addresses[i];
+    return IOP_ELF_OK;
+}
+
+
+static int irx_image_span(size_t ram_size, const IOPElfImage *image,
+                          uint32_t *begin, uint32_t *end) {
+    if (!image || image->load_end < image->load_begin) return 0;
+    uint32_t start = ram_offset(image->load_begin);
+    uint32_t length = image->load_end - image->load_begin;
+    if ((uint64_t)start + length > ram_size) return 0;
+    *begin = start;
+    *end = start + length;
+    return 1;
+}
+
+static int irx_read_name(const uint8_t *bytes, char name[9]) {
+    size_t length = 0u;
+    while (length < 8u && bytes[length] != 0u) ++length;
+    if (length == 0u) return 0;
+    memcpy(name, bytes, length);
+    name[length] = 0;
+    return 1;
+}
+
+IOPElfResult iop_irx_register_exports(uint8_t *iop_ram, size_t ram_size,
+                                      const IOPElfImage *image,
+                                      IOPIrxRegistry *registry) {
+    uint32_t begin = 0u, end = 0u;
+    if (!iop_ram || !registry || !irx_image_span(ram_size, image, &begin, &end))
+        return IOP_ELF_ERR_ARGUMENT;
+    for (uint32_t pos = begin; pos + 20u <= end; pos += 4u) {
+        if (get32(iop_ram + pos) != IRX_EXPORT_MAGIC) continue;
+        char module_name[9];
+        uint16_t version = get16(iop_ram + pos + 8u);
+        if (!irx_read_name(iop_ram + pos + 12u, module_name))
+            return IOP_ELF_ERR_FORMAT;
+        IOPIrxExport *exported = NULL;
+        for (uint32_t i = 0; i < registry->count; ++i) {
+            IOPIrxExport *candidate = &registry->modules[i];
+            if (candidate->version == version && strcmp(candidate->name, module_name) == 0) {
+                exported = candidate;
+                break;
+            }
+        }
+        if (!exported) {
+            if (registry->count >= IOP_IRX_MAX_MODULES) return IOP_ELF_ERR_CAPACITY;
+            exported = &registry->modules[registry->count++];
+        }
+        memset(exported, 0, sizeof(*exported));
+        memcpy(exported->name, module_name, sizeof(exported->name));
+        exported->version = version;
+        uint32_t cursor = pos + 20u;
+        while (cursor + 4u <= end) {
+            uint32_t function = get32(iop_ram + cursor);
+            if (function == 0u) break;
+            if (exported->function_count >= IOP_IRX_MAX_EXPORTS)
+                return IOP_ELF_ERR_CAPACITY;
+            exported->functions[exported->function_count++] = function;
+            cursor += 4u;
+        }
+        if (cursor + 4u > end) return IOP_ELF_ERR_FORMAT;
+        pos = cursor;
+    }
+    return IOP_ELF_OK;
+}
+
+IOPElfResult iop_irx_resolve_imports(uint8_t *iop_ram, size_t ram_size,
+                                     const IOPElfImage *image,
+                                     const IOPIrxRegistry *registry) {
+    uint32_t begin = 0u, end = 0u;
+    if (!iop_ram || !registry || !irx_image_span(ram_size, image, &begin, &end))
+        return IOP_ELF_ERR_ARGUMENT;
+    for (uint32_t pos = begin; pos + 20u <= end; pos += 4u) {
+        if (get32(iop_ram + pos) != IRX_IMPORT_MAGIC) continue;
+        char module_name[9];
+        uint16_t requested_version = get16(iop_ram + pos + 8u);
+        if (!irx_read_name(iop_ram + pos + 12u, module_name))
+            return IOP_ELF_ERR_FORMAT;
+        const IOPIrxExport *exported = NULL;
+        for (uint32_t i = 0; i < registry->count; ++i) {
+            const IOPIrxExport *candidate = &registry->modules[i];
+            if (strcmp(candidate->name, module_name) == 0 &&
+                (candidate->version >> 8) == (requested_version >> 8) &&
+                (candidate->version & 0xFFu) >= (requested_version & 0xFFu)) {
+                exported = candidate;
+                break;
+            }
+        }
+        if (!exported) return IOP_ELF_ERR_UNDEFINED_SYMBOL;
+
+        uint32_t cursor = pos + 20u;
+        int terminated = 0;
+        while (cursor + 8u <= end) {
+            uint32_t first = get32(iop_ram + cursor);
+            uint32_t second = get32(iop_ram + cursor + 4u);
+            if (first == 0u && second == 0u) { terminated = 1; break; }
+            if (first != 0x03E00008u || (second & 0xFFFF0000u) != 0x24000000u)
+                return IOP_ELF_ERR_FORMAT;
+            uint32_t ordinal = second & 0xFFFFu;
+            if (ordinal >= exported->function_count)
+                return IOP_ELF_ERR_UNDEFINED_SYMBOL;
+            uint32_t target = exported->functions[ordinal];
+            uint32_t stub_pc = cursor;
+            if ((target & 0xF0000000u) != ((stub_pc + 4u) & 0xF0000000u))
+                return IOP_ELF_ERR_RELOCATION;
+            put32(iop_ram + cursor,
+                  0x08000000u | ((target >> 2) & 0x03FFFFFFu)); /* J target */
+            put32(iop_ram + cursor + 4u, 0u); /* delay-slot NOP */
+            cursor += 8u;
+        }
+        if (!terminated) return IOP_ELF_ERR_FORMAT;
+        pos = cursor;
+    }
     return IOP_ELF_OK;
 }
 
