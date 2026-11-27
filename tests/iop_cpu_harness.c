@@ -70,7 +70,7 @@ static void test_bios_reset_vector_alias(void) {
     assert(cpu.pc == IOP_RESET_VECTOR);
     assert(iop_cpu_step(&cpu) == IOP_STEP_OK);
     assert(cpu.r[8] == 42u);
-    iop_cpu_set_pc(&cpu, 0x1FC00000u);
+    iop_cpu_set_pc(&cpu, 0x9FC00000u);
     assert(iop_cpu_step(&cpu) == IOP_STEP_OK);
     assert(cpu.r[8] == 42u);
 }
