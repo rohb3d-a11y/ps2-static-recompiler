@@ -3453,7 +3453,7 @@ int main(int argc, char** argv) {
     { std::ofstream f(gs_path, std::ios::binary); f << GS_D3D11_CPP; }
     {
         const fs::path source_dir = fs::path(__FILE__).parent_path() / "vu0_micro";
-        for (const char* name : {"dma0.h", "dma0.c", "vif0.h", "vif0.c", "vu0_micro.h", "vu0_micro.c", "vu1_core.h", "vu1_core.c", "vif1.h", "vif1.c", "dma1.h", "dma1.c", "sif.h", "sif.c", "iop_cpu.h", "iop_cpu.c"}) {
+        for (const char* name : {"dma0.h", "dma0.c", "vif0.h", "vif0.c", "vu0_micro.h", "vu0_micro.c", "vu1_core.h", "vu1_core.c", "vif1.h", "vif1.c", "dma1.h", "dma1.c", "sif.h", "sif.c", "iop_cpu.h", "iop_cpu.c", "iop_elf.h", "iop_elf.c"}) {
             const fs::path src = source_dir / name;
             const fs::path dst = fs::path(out_dir) / name;
             if (!fs::exists(src)) throw std::runtime_error("missing PS2 coprocessor runtime module: " + src.string());
