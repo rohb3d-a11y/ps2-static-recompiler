@@ -11,8 +11,8 @@ int main(void) {
     assert(ee != NULL);
     sif_init(&state);
 
-    assert(sif_set_reg(&state, SIF_REG_MSFLAG, 0x12345678u) == SIF_OK);
-    assert(sif_get_reg(&state, SIF_REG_MSFLAG) == 0x12345678u);
+    assert(sif_set_reg(&state, SIF_LEGACY_REG_MSFLAG, 0x12345678u) == SIF_OK);
+    assert(sif_get_reg(&state, SIF_LEGACY_REG_MSFLAG) == 0x12345678u);
     assert(sif_set_reg(&state, SIF_SYSREG_RPCINIT, SIF_STAT_SIFINIT) == SIF_OK);
     assert(sif_get_reg(&state, SIF_SYSREG_RPCINIT) == SIF_STAT_SIFINIT);
     assert(sif_set_reg(&state, 99u, 0u) == SIF_ERR_ARGUMENT);
