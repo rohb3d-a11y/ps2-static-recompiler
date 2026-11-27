@@ -447,12 +447,6 @@ void iop_cpu_set_pc(IOPCPU *cpu, uint32_t pc) {
 }
 
 
-void iop_cpu_set_irq(IOPCPU *cpu, uint32_t sources) {
-    if (!cpu) return;
-    cpu->i_stat |= sources;
-    iop_update_irq(cpu);
-}
-
 IOPStepResult iop_cpu_step(IOPCPU *cpu) {
     uint32_t ins = 0u, pc, imm, address, value;
     unsigned op, rs, rt;
