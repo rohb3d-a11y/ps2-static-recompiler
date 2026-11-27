@@ -1,0 +1,119 @@
+#include "sif.h"
+
+#include <string.h>
+
+static int sif_ee_physical(uint32_t address, size_t ee_ram_size,
+                           uint32_t bytes, size_t *physical) {
+    uint64_t offset;
+    if (address >= 0x30100000u && address < 0x32000000u)
+        offset = (uint64_t)address - 0x30000000u;
+    else
+        offset = (uint64_t)(address & 0x1FFFFFFFu);
+
+    if (offset > ee_ram_size || (uint64_t)bytes > (uint64_t)ee_ram_size - offset)
+        return 0;
+    if (physical) *physical = (size_t)offset;
+    return 1;
+}
+
+static int sif_iop_physical(uint32_t address, size_t bytes, size_t *physical) {
+    const uint64_t offset = (uint64_t)(address & 0x1FFFFFFFu);
+    if (offset > SIF_IOP_RAM_SIZE ||
+        (uint64_t)bytes > (uint64_t)SIF_IOP_RAM_SIZE - offset)
+        return 0;
+    if (physical) *physical = (size_t)offset;
+    return 1;
+}
+
+void sif_init(SIFState *state) {
+    if (!state) return;
+    memset(state, 0, sizeof(*state));
+    state->next_dma_id = 1u;
+}
+
+SIFResult sif_set_reg(SIFState *state, uint32_t reg, uint32_t value) {
+    if (!state) return SIF_ERR_ARGUMENT;
+    if (reg >= SIF_REG_ID_SYSTEM && reg <= SIF_REG_ID_SYSTEM + 2u) {
+        state->sys_regs[reg - SIF_REG_ID_SYSTEM] = value;
+        return SIF_OK;
+    }
+    if (reg >= SIF_REG_MAINADDR && reg <= SIF_REG_SMFLAG) {
+        state->regs[reg] = value;
+        return SIF_OK;
+    }
+    return SIF_ERR_ARGUMENT;
+}
+
+uint32_t sif_get_reg(const SIFState *state, uint32_t reg) {
+    if (!state) return 0u;
+    if (reg >= SIF_REG_ID_SYSTEM && reg <= SIF_REG_ID_SYSTEM + 2u)
+        return state->sys_regs[reg - SIF_REG_ID_SYSTEM];
+    if (reg >= SIF_REG_MAINADDR && reg <= SIF_REG_SMFLAG)
+        return state->regs[reg];
+    return 0u;
+}
+
+uint8_t *sif_iop_memory(SIFState *state, uint32_t address, size_t bytes) {
+    size_t physical = 0;
+    if (!state || !sif_iop_physical(address, bytes, &physical)) return NULL;
+    return state->iop_ram + physical;
+}
+
+const uint8_t *sif_iop_memory_const(const SIFState *state, uint32_t address, size_t bytes) {
+    size_t physical = 0;
+    if (!state || !sif_iop_physical(address, bytes, &physical)) return NULL;
+    return state->iop_ram + physical;
+}
+
+SIFResult sif_submit_dma(SIFState *state,
+                         const uint8_t *ee_ram,
+                         size_t ee_ram_size,
+                         const SIFDmaTransfer *transfers,
+                         uint32_t count,
+                         uint32_t *transfer_id) {
+    size_t src_offsets[SIF_MAX_DMA_TRANSFERS];
+    size_t dst_offsets[SIF_MAX_DMA_TRANSFERS];
+
+    if (!state || !ee_ram || !transfers || !transfer_id || count == 0u)
+        return SIF_ERR_ARGUMENT;
+    if (count > SIF_MAX_DMA_TRANSFERS)
+        return SIF_ERR_CAPACITY;
+
+    /* Validate the entire list before copying any bytes, so a bad later tag
+       cannot leave a partially applied SIF transfer list. */
+    for (uint32_t i = 0; i < count; ++i) {
+        const SIFDmaTransfer *t = &transfers[i];
+        if (t->size == 0u ||
+            !sif_ee_physical(t->src, ee_ram_size, t->size, &src_offsets[i]) ||
+            !sif_iop_physical(t->dest, t->size, &dst_offsets[i]))
+            return SIF_ERR_RANGE;
+    }
+
+    for (uint32_t i = 0; i < count; ++i)
+        memcpy(state->iop_ram + dst_offsets[i], ee_ram + src_offsets[i], transfers[i].size);
+
+    uint32_t id = state->next_dma_id++;
+    if (id == 0u) id = state->next_dma_id++;
+    SIFDmaRecord *record = &state->dma_history[state->dma_cursor];
+    record->id = id;
+    record->status = -1; /* synchronous HLE transfer: negative means complete */
+    record->used = 1u;
+    state->dma_cursor = (state->dma_cursor + 1u) % SIF_DMA_HISTORY;
+    ++state->dma_count;
+    *transfer_id = id;
+    return SIF_OK;
+}
+
+int32_t sif_dma_status(const SIFState *state, uint32_t transfer_id) {
+    if (!state || transfer_id == 0u) return -1;
+    for (uint32_t i = 0; i < SIF_DMA_HISTORY; ++i) {
+        const SIFDmaRecord *record = &state->dma_history[i];
+        if (record->used && record->id == transfer_id) return record->status;
+    }
+    /* An old, evicted transfer cannot still be pending in this synchronous model. */
+    return -1;
+}
+
+void sif_set_dchain(SIFState *state, int enabled) {
+    if (state) state->dchain_enabled = enabled ? 1u : 0u;
+}
