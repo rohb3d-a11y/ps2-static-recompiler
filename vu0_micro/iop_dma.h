@@ -38,6 +38,7 @@ typedef struct {
 typedef struct {
     uint32_t madr, bcr, chcr, tadr;
     uint32_t busy, error;
+    uint32_t tag_active;
     uint32_t remaining_words;
     uint32_t tag_source, tag_irq, tag_end, tag_extra_pending;
     uint8_t tag_extra[8];
