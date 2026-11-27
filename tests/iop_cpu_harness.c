@@ -1,0 +1,138 @@
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "../vu0_micro/iop_cpu.h"
+#include "../vu0_micro/sif.h"
+
+static void put32(uint8_t *memory, uint32_t address, uint32_t value) {
+    memcpy(memory + address, &value, sizeof(value));
+}
+
+static int sif_bus_read(void *opaque, uint32_t address,
+                        unsigned width, uint32_t *value) {
+    SIFState *sif = (SIFState *)opaque;
+    if (width != 4u || address < SIF_IOP_REG_BASE ||
+        address > SIF_IOP_REG_BASE + SIF_REG_BD6) return 0;
+    *value = sif_read_iop_reg(sif, address);
+    return 1;
+}
+
+static int sif_bus_write(void *opaque, uint32_t address,
+                         unsigned width, uint32_t value) {
+    SIFState *sif = (SIFState *)opaque;
+    if (width != 4u || address < SIF_IOP_REG_BASE ||
+        address > SIF_IOP_REG_BASE + SIF_REG_BD6) return 0;
+    return sif_write_iop_reg(sif, address, value) == SIF_OK;
+}
+
+static void test_arithmetic_memory_and_delay_slots(void) {
+    uint8_t ram[IOP_RAM_DEFAULT_SIZE] = {0};
+    IOPCPU cpu;
+    const uint32_t program[] = {
+        0x24080005u, /* addiu t0,zero,5 */
+        0x24090007u, /* addiu t1,zero,7 */
+        0x01095021u, /* addu t2,t0,t1 */
+        0xAC0A0100u, /* sw t2,0x100(zero) */
+        0x8C0B0100u, /* lw t3,0x100(zero) */
+        0x114B0002u, /* beq t2,t3,+2 */
+        0x240C0009u, /* delay slot: addiu t4,zero,9 */
+        0x240D0001u, /* skipped sequential instruction */
+        0x240E0055u, /* branch target */
+        0x3C188000u, /* lui t8,0x8000 */
+        0x8F190100u  /* lw t9,0x100(t8), KSEG0 alias */
+    };
+    memcpy(ram, program, sizeof(program));
+    iop_cpu_init(&cpu, ram, sizeof(ram), NULL, 0u, NULL);
+    iop_cpu_set_pc(&cpu, 0u);
+    IOPRunResult run = iop_cpu_run(&cpu, 11u);
+    assert(run.result == IOP_STEP_OK);
+    assert(run.executed == 11u);
+    assert(cpu.r[10] == 12u && cpu.r[11] == 12u);
+    assert(cpu.r[12] == 9u);
+    assert(cpu.r[13] == 0u);
+    assert(cpu.r[14] == 0x55u);
+    assert(cpu.r[25] == 12u);
+    uint32_t stored = 0u;
+    memcpy(&stored, ram + 0x100u, sizeof(stored));
+    assert(stored == 12u);
+    assert(cpu.r[0] == 0u);
+}
+
+static void test_bios_reset_vector_alias(void) {
+    uint8_t ram[IOP_RAM_DEFAULT_SIZE] = {0};
+    uint8_t bios[4] = {0};
+    IOPCPU cpu;
+    const uint32_t instruction = 0x2408002Au; /* addiu t0,zero,42 */
+    memcpy(bios, &instruction, sizeof(instruction));
+    iop_cpu_init(&cpu, ram, sizeof(ram), bios, sizeof(bios), NULL);
+    assert(cpu.pc == IOP_RESET_VECTOR);
+    assert(iop_cpu_step(&cpu) == IOP_STEP_OK);
+    assert(cpu.r[8] == 42u);
+    iop_cpu_set_pc(&cpu, 0x1FC00000u);
+    assert(iop_cpu_step(&cpu) == IOP_STEP_OK);
+    assert(cpu.r[8] == 42u);
+}
+
+static void test_exception_in_delay_slot(void) {
+    uint8_t ram[IOP_RAM_DEFAULT_SIZE] = {0};
+    IOPCPU cpu;
+    put32(ram, 0x1000u, 0x10000001u); /* beq zero,zero,+1 */
+    put32(ram, 0x1004u, 0x0000000Cu); /* syscall in branch delay slot */
+    iop_cpu_init(&cpu, ram, sizeof(ram), NULL, 0u, NULL);
+    iop_cpu_set_pc(&cpu, 0x1000u);
+    assert(iop_cpu_step(&cpu) == IOP_STEP_OK);
+    assert(iop_cpu_step(&cpu) == IOP_STEP_EXCEPTION);
+    assert(cpu.last_exception == 8u);
+    assert(cpu.cp0[14] == 0x1000u);
+    assert((cpu.cp0[13] & 0x80000000u) != 0u);
+    assert(((cpu.cp0[13] >> 2) & 31u) == 8u);
+    assert(cpu.pc == IOP_EXCEPTION_VECTOR);
+}
+
+static void test_signed_overflow_exception(void) {
+    uint8_t ram[IOP_RAM_DEFAULT_SIZE] = {0};
+    IOPCPU cpu;
+    put32(ram, 0x2000u, 0x3C087FFFu); /* lui t0,0x7fff */
+    put32(ram, 0x2004u, 0x3508FFFFu); /* ori t0,t0,0xffff */
+    put32(ram, 0x2008u, 0x21090001u); /* addi t1,t0,1 -> overflow */
+    iop_cpu_init(&cpu, ram, sizeof(ram), NULL, 0u, NULL);
+    iop_cpu_set_pc(&cpu, 0x2000u);
+    assert(iop_cpu_step(&cpu) == IOP_STEP_OK);
+    assert(iop_cpu_step(&cpu) == IOP_STEP_OK);
+    assert(iop_cpu_step(&cpu) == IOP_STEP_EXCEPTION);
+    assert(cpu.last_exception == 12u);
+    assert(cpu.cp0[14] == 0x2008u);
+}
+
+static void test_iop_cpu_sif_mailbox(void) {
+    SIFState sif;
+    IOPCPU cpu;
+    IOPBus bus;
+    sif_init(&sif);
+    bus.opaque = &sif;
+    bus.read = sif_bus_read;
+    bus.write = sif_bus_write;
+
+    /* IOP program: t0=1D000030 (SMFLAG), t1=0x1234, sw t1,0(t0). */
+    put32(sif.iop_ram, 0x1000u, 0x3C081D00u);
+    put32(sif.iop_ram, 0x1004u, 0x35080030u);
+    put32(sif.iop_ram, 0x1008u, 0x34091234u);
+    put32(sif.iop_ram, 0x100Cu, 0xAD090000u);
+    iop_cpu_init(&cpu, sif.iop_ram, sizeof(sif.iop_ram), NULL, 0u, &bus);
+    iop_cpu_set_pc(&cpu, 0x1000u);
+    IOPRunResult run = iop_cpu_run(&cpu, 4u);
+    assert(run.result == IOP_STEP_OK && run.executed == 4u);
+    assert(sif_read_ee_reg(&sif, SIF_EE_REG_BASE + SIF_REG_SMFLAG) == 0x1234u);
+}
+
+int main(void) {
+    test_arithmetic_memory_and_delay_slots();
+    test_bios_reset_vector_alias();
+    test_exception_in_delay_slot();
+    test_signed_overflow_exception();
+    test_iop_cpu_sif_mailbox();
+    puts("IOP R3000A + SIF integration tests: PASS");
+    return 0;
+}
