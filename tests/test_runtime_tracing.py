@@ -116,6 +116,29 @@ def main() -> int:
         if "[trace:mmio-hot] pc=0010000C addr=1000B000 op=read width=32 repeats=3" not in mmio_run.stdout:
             raise SystemExit("MMIO poll hotspot summary did not identify the repeated read")
 
+        # The translator CLI must pass a private BIOS path and bounded IOP
+        # instruction budget through to the generated runtime executable.
+        boot_elf = work / "iop_boot_ee.elf"
+        make_elf([0x03E00008, 0], boot_elf)
+        bios = work / "bios.bin"
+        bios.write_bytes(struct.pack("<III",
+            0x2408002A,  # addiu t0,zero,42 at BFC00000
+            0x1000FFFF,  # beq zero,zero,-1: bounded loop at BFC00004
+            0,           # branch delay-slot NOP
+        ))
+        boot_out = work / "iop_boot_out"
+        boot_run = run([
+            translator, boot_elf, "-o", boot_out, "--run",
+            "--iop-bios", bios, "--iop-steps", "4", "--iop-trace",
+        ], cwd=ROOT, capture=True)
+        if "[iop] BIOS loaded: 12 bytes, reset PC=BFC00000" not in boot_run.stdout:
+            print("IOP BIOS CLI test output:\\n" + boot_run.stdout)
+            raise SystemExit("translator CLI did not pass BIOS path to generated runtime")
+        if "[iop] phase=pre-ee executed=4" not in boot_run.stdout:
+            raise SystemExit("IOP BIOS pre-EE bounded execution did not run")
+        if "[iop] phase=post-ee executed=4" not in boot_run.stdout:
+            raise SystemExit("IOP BIOS post-EE bounded execution did not run")
+
     print("Runtime syscall/ERET/MMIO trace tests: PASS")
     return 0
 
