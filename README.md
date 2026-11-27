@@ -95,21 +95,21 @@ ELF executables, disc images, or split archive parts to this repository.
 
 Before attempting a retail boot, validate locally supplied inputs:
 
-\`\`\`bash
-python3 tools/validate_ps2_inputs.py \\
-  --elf /path/to/SLUS_205.52 \\
-  --bios /path/to/scph77001-us.bin \\
-  --parts /path/to/game.7z.001 /path/to/game.7z.002 \\
-          /path/to/game.7z.003 /path/to/game.7z.004 /path/to/game.7z.005 \\
-  --test-archive \\
+```bash
+python3 tools/validate_ps2_inputs.py \
+  --elf /path/to/SLUS_205.52 \
+  --bios /path/to/scph77001-us.bin \
+  --parts /path/to/game.7z.001 /path/to/game.7z.002 \
+          /path/to/game.7z.003 /path/to/game.7z.004 /path/to/game.7z.005 \
+  --test-archive \
   --json ps2-input-report.json
 
 python3 tests/test_validate_ps2_inputs.py
-\`\`\`
+```
 
 The validator checks ELF32 little-endian MIPS headers, executable entry-point
 coverage, PT_LOAD bounds, BIOS file size and SHA-256, split-part numbering and
-missing parts. If 7-Zip is installed, \`--test-archive\` also checks archive
+missing parts. If 7-Zip is installed, `--test-archive` also checks archive
 integrity. A structurally valid BIOS/ELF does not establish that the emulator
 can boot the game; BIOS/kernel, IOP, CDVD, SIF, interrupts, VU, DMA, VIF, GS,
 and audio integration still need end-to-end verification.
@@ -120,30 +120,30 @@ The generated runtime now records the guest instruction PC before each translate
 instruction (including ordinary and detached delay-slot entries). Enable targeted
 logs when investigating the retail boot path:
 
-\`\`\`sh
+```sh
 ./ps2_recomp_v16 SLUS_205.52 -o vice_city_out --build --run \
   --trace-syscalls --trace-exceptions --trace-mmio \
   --iop-root /path/to/extracted-disc
-\`\`\`
+```
 
-- \`--trace-syscalls\` logs syscall entry/return, signed syscall number, guest PC,
+- `--trace-syscalls` logs syscall entry/return, signed syscall number, guest PC,
   argument registers, return value, and current HLE thread ID.
-- \`--trace-exceptions\` logs ERET, BREAK, and unsupported-instruction traps,
+- `--trace-exceptions` logs ERET, BREAK, and unsupported-instruction traps,
   including guest PC, instruction word, CP0 Status/EPC and selected ERET target.
-- \`--trace-mmio\` logs unmapped MMIO reads/writes with guest PC, physical address,
+- `--trace-mmio` logs unmapped MMIO reads/writes with guest PC, physical address,
   access width, and observed/shadowed value. Known mapped device registers are
   intentionally not reported as unmapped.
 - Each log stream is capped at 512 printed events; total counters continue and
   appear in the final runtime summary. The same switches can be enabled with
-  \`PS2_TRACE_SYSCALLS=1\`, \`PS2_TRACE_EXCEPTIONS=1\`, and \`PS2_TRACE_MMIO=1\`.
+  `PS2_TRACE_SYSCALLS=1`, `PS2_TRACE_EXCEPTIONS=1`, and `PS2_TRACE_MMIO=1`.
 
 This is diagnostic instrumentation, not a claim that every MIPS exception vector
 or hardware interrupt is emulated. The current HLE already includes selected
-startup syscalls (\`SetupThread\`, \`SetupHeap\`, \`EndOfHeap\`), custom \`SetSyscall\`
+startup syscalls (`SetupThread`, `SetupHeap`, `EndOfHeap`), custom `SetSyscall`
 callbacks, selected interrupt mask calls, a limited thread/semaphore table,
-\`FindAddress\`, and a sandboxed host-file bridge for IOP-style paths. Thread
-context switching and blocking \`StartThread\`/\`WaitSema\`/sleep/wakeup semantics
-are not implemented; unsupported requests return \`-ENOSYS\` rather than
+`FindAddress`, and a sandboxed host-file bridge for IOP-style paths. Thread
+context switching and blocking `StartThread`/`WaitSema`/sleep/wakeup semantics
+are not implemented; unsupported requests return `-ENOSYS` rather than
 pretending a thread was scheduled. SIF/IOP boot readiness and CDVD module
 loading still need to be implemented from observed retail traces.
 
