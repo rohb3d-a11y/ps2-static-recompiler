@@ -50,6 +50,11 @@ static void update_master_irq(IOPDMAState *dma) {
     }
 }
 
+static void dma_tag_irq(IOPDMAState *dma, unsigned channel_number) {
+    dma->dicr2 |= channel_number == 9u ? (1u << 9) : (1u << 10);
+    update_master_irq(dma);
+}
+
 static void dma_complete(IOPDMAState *dma, IOPDmaChannel *channel,
                          unsigned channel_number, int tag_irq) {
     uint32_t mask = channel_number == 9u ? (1u << 18) : (1u << 19);
@@ -126,7 +131,7 @@ static void service_sif0_chain(IOPDMAState *dma) {
     }
     ch->busy = 1u;
     while ((ch->chcr & IOP_CHCR_TR) != 0u) {
-        if (ch->remaining_words == 0u && ch->tag_source == 0u) {
+        if (!ch->tag_active) {
             uint8_t tag_bytes[8];
             if (++tags_seen > IOP_DMA_MAX_CHAIN_TAGS ||
                 !memory_read(dma, ch->tadr, tag_bytes, sizeof(tag_bytes))) {
@@ -146,6 +151,7 @@ static void service_sif0_chain(IOPDMAState *dma) {
             ch->tag_irq = (word0 >> 30) & 1u;
             ch->tag_end = (word0 >> 31) & 1u;
             ch->tadr += 8u;
+            ch->tag_active = 1u;
             ch->tag_extra_pending = (ch->chcr & IOP_CHCR_TTE) != 0u;
             if (ch->tag_extra_pending) {
                 if (!memory_read(dma, ch->tadr, ch->tag_extra, sizeof(ch->tag_extra))) {
@@ -156,7 +162,8 @@ static void service_sif0_chain(IOPDMAState *dma) {
             }
             if (ch->remaining_words == 0u) {
                 ch->tag_source = 0u;
-                if (ch->tag_irq) dma_complete(dma, ch, 9u, 1);
+                ch->tag_active = 0u;
+                if (ch->tag_irq) dma_tag_irq(dma, 9u);
                 if (ch->tag_end) { dma_complete(dma, ch, 9u, 0); return; }
                 continue;
             }
@@ -191,7 +198,8 @@ static void service_sif0_chain(IOPDMAState *dma) {
             ch->tag_source = 0u;
             ch->tag_irq = 0u;
             ch->tag_end = 0u;
-            if (tag_irq) dma_complete(dma, ch, 9u, 1);
+            ch->tag_active = 0u;
+            if (tag_irq) dma_tag_irq(dma, 9u);
             if (tag_end) { dma_complete(dma, ch, 9u, 0); return; }
         }
     }
@@ -238,7 +246,7 @@ static void service_sif1_chain(IOPDMAState *dma) {
     }
     ch->busy = 1u;
     while ((ch->chcr & IOP_CHCR_TR) != 0u) {
-        if (ch->remaining_words == 0u && ch->tag_source == 0u) {
+        if (!ch->tag_active) {
             if (++tags_seen > IOP_DMA_MAX_CHAIN_TAGS ||
                 sif_iop_receive(dma->sif, tag, sizeof(tag)) != SIF_OK)
                 return; /* Destination-chain tag not yet available. */
@@ -253,8 +261,10 @@ static void service_sif1_chain(IOPDMAState *dma) {
             ch->tag_source = address & 0x00FFFFFFu;
             ch->remaining_words = count & 0x00FFFFFFu;
             ch->tag_end = (count & (1u << 31)) != 0u;
+            ch->tag_active = 1u;
             if (ch->remaining_words == 0u && ch->tag_end) {
                 ch->tag_source = 0u;
+                ch->tag_active = 0u;
                 dma_complete(dma, ch, 10u, 0);
                 return;
             }
@@ -277,6 +287,7 @@ static void service_sif1_chain(IOPDMAState *dma) {
             int end = ch->tag_end != 0u;
             ch->tag_source = 0u;
             ch->tag_end = 0u;
+            ch->tag_active = 0u;
             if (end) { dma_complete(dma, ch, 10u, 0); return; }
         }
     }
@@ -381,6 +392,7 @@ int iop_dma_write_register(IOPDMAState *dma, uint32_t address,
         ch->error = 0u;
         ch->remaining_words = 0u;
         ch->tag_source = 0u;
+        ch->tag_active = 0u;
         ch->tag_irq = ch->tag_end = ch->tag_extra_pending = 0u;
         iop_dma_service(dma);
     }
