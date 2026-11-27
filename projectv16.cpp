@@ -1715,7 +1715,6 @@ static u8* g_iop_bios = NULL;
 static size_t g_iop_bios_size = 0u;
 static int g_iop_initialized = 0;
 static int g_iop_trace = 0;
-static u32 g_iop_i_stat = 0u, g_iop_i_mask = 0u;
 static IOPIrxRegistry g_iop_exports;
 static IOPElfImage g_iop_modules[IOP_IRX_MAX_MODULES];
 static u32 g_iop_module_count = 0u;
@@ -2699,16 +2698,6 @@ static int ps2_iop_bus_read(void* opaque, u32 address, unsigned width, u32* valu
         *value = (u32)mmio_read32_part(base, address, (int)width, reg);
         return 1;
     }
-    if (address >= 0x1F801070u && address <= 0x1F801078u) {
-        u32 base = address & ~3u;
-        u32 reg = base == 0x1F801070u ? g_iop_i_stat :
-                  base == 0x1F801074u ? g_iop_i_mask : 0u;
-        unsigned shift = (address & 3u) * 8u;
-        *value = width == 4u ? reg :
-                 width == 2u ? ((reg >> (shift & ~15u)) & 0xFFFFu) :
-                 ((reg >> shift) & 0xFFu);
-        return 1;
-    }
     return 0;
 }
 
@@ -2722,12 +2711,6 @@ static int ps2_iop_bus_write(void* opaque, u32 address, unsigned width, u32 valu
             ? mmio_lane_value(address, (int)width, value)
             : mmio_merge32_part(base, address, (int)width, oldv, value);
         return sif_write_iop_reg(&g_sif, base, written) == SIF_OK;
-    }
-    if (address >= 0x1F801070u && address <= 0x1F801078u) {
-        u32 base = address & ~3u;
-        if (base == 0x1F801070u) g_iop_i_stat &= ~((u32)value << ((address & 3u) * 8u));
-        else if (base == 0x1F801074u) g_iop_i_mask = mmio_merge32_part(base, address, (int)width, g_iop_i_mask, value);
-        return 1;
     }
     return 0;
 }
@@ -2770,7 +2753,6 @@ int ps2_iop_boot(const char* bios_path) {
     memset(g_iop_modules, 0, sizeof(g_iop_modules));
     g_iop_module_count = 0u;
     g_iop_module_cursor = 0x00010000u;
-    g_iop_i_stat = g_iop_i_mask = 0u;
     bus.opaque = NULL;
     bus.read = ps2_iop_bus_read;
     bus.write = ps2_iop_bus_write;
