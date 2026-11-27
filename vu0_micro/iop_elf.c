@@ -243,13 +243,11 @@ static IOPElfResult apply_relocations(const uint8_t *file, size_t file_size,
                 put16(word_ptr, (uint16_t)full);
                 for (uint32_t pi = 0; pi < pending_count; ) {
                     if (pending[pi].symbol == symbol_index) {
-                        int64_t combined = ((int64_t)(int16_t)(uint16_t)pending[pi].high_immediate << 16)
-                                           + (int64_t)low + (int64_t)(int32_t)symbol_value;
+                        int64_t combined = ((int64_t)pending[pi].high_immediate << 16)
+                                           + (int64_t)low + (int64_t)(uint64_t)symbol_value;
                         uint32_t high_value = (uint32_t)((combined + 0x8000) >> 16);
                         uint32_t high_place = ram_offset(pending[pi].address);
-                        uint32_t high_word = get32(ram + high_place);
                         put16(ram + high_place, (uint16_t)high_value);
-                        (void)high_word;
                         pending[pi] = pending[pending_count - 1u];
                         --pending_count;
                     } else ++pi;
