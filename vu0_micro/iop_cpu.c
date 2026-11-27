@@ -1,0 +1,432 @@
+#include "iop_cpu.h"
+
+#include <limits.h>
+#include <string.h>
+
+enum {
+    IOP_EXC_INT = 0,
+    IOP_EXC_ADEL = 4,
+    IOP_EXC_ADES = 5,
+    IOP_EXC_SYS = 8,
+    IOP_EXC_BP = 9,
+    IOP_EXC_RI = 10,
+    IOP_EXC_OV = 12,
+    IOP_EXC_DBE = 7,
+    IOP_EXC_IBE = 6
+};
+
+#define IOP_STATUS_BEV (1u << 22)
+#define IOP_CAUSE_BD   (1u << 31)
+
+static uint32_t sign_extend16(uint32_t value) {
+    return (uint32_t)(int32_t)(int16_t)(uint16_t)value;
+}
+
+static uint32_t reg_read(const IOPCPU *cpu, unsigned index) {
+    return index == 0u ? 0u : cpu->r[index & 31u];
+}
+
+static void reg_write(IOPCPU *cpu, unsigned index, uint32_t value) {
+    if (index != 0u) cpu->r[index & 31u] = value;
+}
+
+static int iop_physical(uint32_t address, uint32_t *physical) {
+    if (address >= 0x80000000u && address < 0xC0000000u) {
+        *physical = address & 0x1FFFFFFFu;
+        return 1;
+    }
+    if (address < 0x20000000u) {
+        *physical = address;
+        return 1;
+    }
+    return 0;
+}
+
+static int bus_read(IOPCPU *cpu, uint32_t address, unsigned width, uint32_t *value) {
+    uint32_t physical = 0;
+    if (!cpu || !value || (width != 1u && width != 2u && width != 4u)) return 0;
+    if (cpu->bus.read && cpu->bus.read(cpu->bus.opaque, address, width, value)) {
+        if (width == 1u) *value &= 0xFFu;
+        else if (width == 2u) *value &= 0xFFFFu;
+        return 1;
+    }
+    if (!iop_physical(address, &physical)) return 0;
+
+    if ((uint64_t)physical + width <= cpu->ram_size) {
+        *value = 0;
+        memcpy(value, cpu->ram + physical, width);
+        return 1;
+    }
+    if (cpu->bios && physical >= 0x1FC00000u &&
+        (uint64_t)(physical - 0x1FC00000u) + width <= cpu->bios_size) {
+        *value = 0;
+        memcpy(value, cpu->bios + (physical - 0x1FC00000u), width);
+        return 1;
+    }
+    return 0;
+}
+
+static int bus_write(IOPCPU *cpu, uint32_t address, unsigned width, uint32_t value) {
+    uint32_t physical = 0;
+    if (!cpu || (width != 1u && width != 2u && width != 4u)) return 0;
+    if (cpu->bus.write && cpu->bus.write(cpu->bus.opaque, address, width, value)) return 1;
+    if (!iop_physical(address, &physical)) return 0;
+    if ((uint64_t)physical + width <= cpu->ram_size) {
+        memcpy(cpu->ram + physical, &value, width);
+        return 1;
+    }
+    /* BIOS and unmapped hardware are never writable through ordinary RAM stores. */
+    return 0;
+}
+
+static IOPStepResult raise_exception(IOPCPU *cpu, uint32_t code,
+                                     uint32_t current_pc, int in_delay_slot,
+                                     uint32_t bad_vaddr) {
+    uint32_t cause;
+    if (!cpu) return IOP_STEP_EXCEPTION;
+    cpu->last_exception = code;
+    cpu->last_bad_vaddr = bad_vaddr;
+    cpu->cp0[14] = in_delay_slot ? cpu->branch_pc : current_pc;
+    cause = cpu->cp0[13] & 0x0000FF00u;
+    cause |= (code & 31u) << 2;
+    if (in_delay_slot) cause |= IOP_CAUSE_BD;
+    cpu->cp0[13] = cause;
+    cpu->cp0[12] = (cpu->cp0[12] & ~0x3Fu) |
+                   ((cpu->cp0[12] << 2) & 0x3Cu);
+    cpu->pc = (cpu->cp0[12] & IOP_STATUS_BEV)
+        ? IOP_BEV_EXCEPTION_VECTOR : IOP_EXCEPTION_VECTOR;
+    cpu->next_pc = cpu->pc + 4u;
+    cpu->delay_slot = 0u;
+    ++cpu->cycles;
+    cpu->r[0] = 0u;
+    return IOP_STEP_EXCEPTION;
+}
+
+static IOPStepResult read_aligned(IOPCPU *cpu, uint32_t address,
+                                  unsigned width, uint32_t current_pc,
+                                  int in_delay_slot, uint32_t *value) {
+    if ((address & (width - 1u)) != 0u)
+        return raise_exception(cpu, IOP_EXC_ADEL, current_pc, in_delay_slot, address);
+    if (!bus_read(cpu, address, width, value))
+        return raise_exception(cpu, IOP_EXC_IBE, current_pc, in_delay_slot, address);
+    return IOP_STEP_OK;
+}
+
+static IOPStepResult write_aligned(IOPCPU *cpu, uint32_t address,
+                                   unsigned width, uint32_t value,
+                                   uint32_t current_pc, int in_delay_slot) {
+    if ((address & (width - 1u)) != 0u)
+        return raise_exception(cpu, IOP_EXC_ADES, current_pc, in_delay_slot, address);
+    if (!bus_write(cpu, address, width, value))
+        return raise_exception(cpu, IOP_EXC_DBE, current_pc, in_delay_slot, address);
+    return IOP_STEP_OK;
+}
+
+static IOPStepResult branch_to(IOPCPU *cpu, uint32_t target,
+                               uint32_t current_pc, int in_delay_slot) {
+    if (in_delay_slot)
+        return raise_exception(cpu, IOP_EXC_RI, current_pc, 1, 0u);
+    cpu->next_pc = target;
+    cpu->delay_slot = 1u;
+    cpu->branch_pc = current_pc;
+    return IOP_STEP_OK;
+}
+
+static uint32_t effective_address(const IOPCPU *cpu, unsigned base, uint32_t imm) {
+    return reg_read(cpu, base) + (uint32_t)(int32_t)(int16_t)(uint16_t)imm;
+}
+
+static IOPStepResult execute_special(IOPCPU *cpu, uint32_t ins,
+                                     uint32_t pc, int delay) {
+    const unsigned rs = (ins >> 21) & 31u;
+    const unsigned rt = (ins >> 16) & 31u;
+    const unsigned rd = (ins >> 11) & 31u;
+    const unsigned sa = (ins >> 6) & 31u;
+    const unsigned fn = ins & 63u;
+    const uint32_t a = reg_read(cpu, rs), b = reg_read(cpu, rt);
+    uint32_t result = 0;
+    int64_t signed_result;
+
+    switch (fn) {
+    case 0x00: reg_write(cpu, rd, b << sa); break;                       /* SLL */
+    case 0x02: reg_write(cpu, rd, b >> sa); break;                       /* SRL */
+    case 0x03: reg_write(cpu, rd, (uint32_t)((int32_t)b >> sa)); break;  /* SRA */
+    case 0x04: reg_write(cpu, rd, b << (a & 31u)); break;                /* SLLV */
+    case 0x06: reg_write(cpu, rd, b >> (a & 31u)); break;                /* SRLV */
+    case 0x07: reg_write(cpu, rd, (uint32_t)((int32_t)b >> (a & 31u))); break;
+    case 0x08:                                                               /* JR */
+        return branch_to(cpu, a, pc, delay);
+    case 0x09:                                                               /* JALR */
+        if (delay) return raise_exception(cpu, IOP_EXC_RI, pc, delay, 0u);
+        reg_write(cpu, rd ? rd : 31u, pc + 8u);
+        return branch_to(cpu, a, pc, delay);
+    case 0x0C: return raise_exception(cpu, IOP_EXC_SYS, pc, delay, 0u);
+    case 0x0D: return raise_exception(cpu, IOP_EXC_BP, pc, delay, 0u);
+    case 0x10: reg_write(cpu, rd, cpu->hi); break;                         /* MFHI */
+    case 0x11: cpu->hi = a; break;                                         /* MTHI */
+    case 0x12: reg_write(cpu, rd, cpu->lo); break;                         /* MFLO */
+    case 0x13: cpu->lo = a; break;                                         /* MTLO */
+    case 0x18: {                                                           /* MULT */
+        int64_t product = (int64_t)(int32_t)a * (int64_t)(int32_t)b;
+        cpu->lo = (uint32_t)product;
+        cpu->hi = (uint32_t)((uint64_t)product >> 32);
+        break;
+    }
+    case 0x19: {                                                           /* MULTU */
+        uint64_t product = (uint64_t)a * (uint64_t)b;
+        cpu->lo = (uint32_t)product;
+        cpu->hi = (uint32_t)(product >> 32);
+        break;
+    }
+    case 0x1A: {                                                           /* DIV */
+        int32_t x = (int32_t)a, y = (int32_t)b;
+        if (y == 0) { cpu->lo = x < 0 ? 1u : UINT32_MAX; cpu->hi = a; }
+        else if (x == INT32_MIN && y == -1) { cpu->lo = (uint32_t)INT32_MIN; cpu->hi = 0u; }
+        else { cpu->lo = (uint32_t)(x / y); cpu->hi = (uint32_t)(x % y); }
+        break;
+    }
+    case 0x1B:                                                           /* DIVU */
+        if (b == 0u) { cpu->lo = UINT32_MAX; cpu->hi = a; }
+        else { cpu->lo = a / b; cpu->hi = a % b; }
+        break;
+    case 0x20:                                                           /* ADD */
+        signed_result = (int64_t)(int32_t)a + (int64_t)(int32_t)b;
+        if (signed_result > INT32_MAX || signed_result < INT32_MIN)
+            return raise_exception(cpu, IOP_EXC_OV, pc, delay, 0u);
+        reg_write(cpu, rd, (uint32_t)signed_result); break;
+    case 0x21: reg_write(cpu, rd, a + b); break;                         /* ADDU */
+    case 0x22:                                                           /* SUB */
+        signed_result = (int64_t)(int32_t)a - (int64_t)(int32_t)b;
+        if (signed_result > INT32_MAX || signed_result < INT32_MIN)
+            return raise_exception(cpu, IOP_EXC_OV, pc, delay, 0u);
+        reg_write(cpu, rd, (uint32_t)signed_result); break;
+    case 0x23: reg_write(cpu, rd, a - b); break;                         /* SUBU */
+    case 0x24: reg_write(cpu, rd, a & b); break;
+    case 0x25: reg_write(cpu, rd, a | b); break;
+    case 0x26: reg_write(cpu, rd, a ^ b); break;
+    case 0x27: reg_write(cpu, rd, ~(a | b)); break;
+    case 0x2A: reg_write(cpu, rd, (int32_t)a < (int32_t)b); break;
+    case 0x2B: reg_write(cpu, rd, a < b); break;
+    default: return raise_exception(cpu, IOP_EXC_RI, pc, delay, 0u);
+    }
+    return IOP_STEP_OK;
+}
+
+static IOPStepResult execute_cop0(IOPCPU *cpu, uint32_t ins,
+                                  uint32_t pc, int delay) {
+    const unsigned rs = (ins >> 21) & 31u;
+    const unsigned rt = (ins >> 16) & 31u;
+    const unsigned rd = (ins >> 11) & 31u;
+    if (rs == 0u) { reg_write(cpu, rt, cpu->cp0[rd & 15u]); return IOP_STEP_OK; } /* MFC0 */
+    if (rs == 4u) {                                                        /* MTC0 */
+        const uint32_t value = reg_read(cpu, rt);
+        if (rd == 12u) cpu->cp0[12] = value;
+        else if (rd == 13u) cpu->cp0[13] = (cpu->cp0[13] & 0x0000FC00u) | (value & 0x00000300u);
+        else if (rd == 14u) cpu->cp0[14] = value;
+        else if (rd == 3u || rd == 5u || rd == 6u || rd == 7u)
+            cpu->cp0[rd] = value;
+        return IOP_STEP_OK;
+    }
+    if (rs == 16u && (ins & 63u) == 0x10u) {                               /* RFE */
+        const uint32_t status = cpu->cp0[12];
+        cpu->cp0[12] = (status & ~0x0Fu) | ((status >> 2) & 0x0Fu);
+        return IOP_STEP_OK;
+    }
+    return raise_exception(cpu, IOP_EXC_RI, pc, delay, 0u);
+}
+
+void iop_cpu_init(IOPCPU *cpu, uint8_t *ram, size_t ram_size,
+                  const uint8_t *bios, size_t bios_size, const IOPBus *bus) {
+    if (!cpu) return;
+    memset(cpu, 0, sizeof(*cpu));
+    cpu->ram = ram;
+    cpu->ram_size = ram_size;
+    cpu->bios = bios;
+    cpu->bios_size = bios_size;
+    if (bus) cpu->bus = *bus;
+    iop_cpu_reset(cpu);
+}
+
+void iop_cpu_reset(IOPCPU *cpu) {
+    if (!cpu) return;
+    memset(cpu->r, 0, sizeof(cpu->r));
+    memset(cpu->cp0, 0, sizeof(cpu->cp0));
+    cpu->hi = cpu->lo = 0u;
+    cpu->pc = IOP_RESET_VECTOR;
+    cpu->next_pc = IOP_RESET_VECTOR + 4u;
+    cpu->cycles = 0u;
+    cpu->last_instruction = 0u;
+    cpu->last_exception = 0u;
+    cpu->last_bad_vaddr = 0u;
+    cpu->branch_pc = 0u;
+    cpu->delay_slot = 0u;
+    cpu->halted = 0u;
+    /* PRId: R3000-compatible processor family identifier. */
+    cpu->cp0[15] = 0x00000010u;
+}
+
+void iop_cpu_set_pc(IOPCPU *cpu, uint32_t pc) {
+    if (!cpu) return;
+    cpu->pc = pc;
+    cpu->next_pc = pc + 4u;
+    cpu->delay_slot = 0u;
+    cpu->branch_pc = 0u;
+    cpu->halted = 0u;
+}
+
+IOPStepResult iop_cpu_step(IOPCPU *cpu) {
+    uint32_t ins = 0u, pc, imm, address, value;
+    unsigned op, rs, rt, rd;
+    int was_delay;
+    IOPStepResult status;
+
+    if (!cpu || cpu->halted) return IOP_STEP_BUS_ERROR;
+    pc = cpu->pc;
+    was_delay = cpu->delay_slot != 0u;
+    status = read_aligned(cpu, pc, 4u, pc, was_delay, &ins);
+    if (status != IOP_STEP_OK) return status;
+
+    cpu->last_instruction = ins;
+    cpu->pc = cpu->next_pc;
+    cpu->next_pc += 4u;
+    cpu->delay_slot = 0u;
+    ++cpu->cycles;
+
+    op = ins >> 26;
+    rs = (ins >> 21) & 31u;
+    rt = (ins >> 16) & 31u;
+    rd = (ins >> 11) & 31u;
+    imm = ins & 0xFFFFu;
+
+    switch (op) {
+    case 0x00:
+        status = execute_special(cpu, ins, pc, was_delay);
+        break;
+    case 0x01: {                                                         /* REGIMM */
+        int32_t a = (int32_t)reg_read(cpu, rs);
+        unsigned kind = rt;
+        int take = (kind == 0x00u || kind == 0x10u) ? a < 0 :
+                   (kind == 0x01u || kind == 0x11u) ? a >= 0 : -1;
+        if (take < 0) { status = raise_exception(cpu, IOP_EXC_RI, pc, was_delay, 0u); break; }
+        if (take) {
+            if (kind == 0x10u || kind == 0x11u) reg_write(cpu, 31u, pc + 8u);
+            status = branch_to(cpu, cpu->pc + ((uint32_t)(int32_t)(int16_t)imm << 2), pc, was_delay);
+        } else status = IOP_STEP_OK;
+        break;
+    }
+    case 0x02: case 0x03: {                                               /* J / JAL */
+        uint32_t target = (cpu->pc & 0xF0000000u) | ((ins & 0x03FFFFFFu) << 2);
+        if (op == 0x03u) reg_write(cpu, 31u, pc + 8u);
+        status = branch_to(cpu, target, pc, was_delay);
+        break;
+    }
+    case 0x04: case 0x05: case 0x06: case 0x07: {                        /* branches */
+        uint32_t a = reg_read(cpu, rs), b = reg_read(cpu, rt);
+        int take = op == 0x04u ? a == b : op == 0x05u ? a != b :
+                   op == 0x06u ? (int32_t)a <= 0 : (int32_t)a > 0;
+        status = take ? branch_to(cpu, cpu->pc + ((uint32_t)(int32_t)(int16_t)imm << 2), pc, was_delay)
+                      : IOP_STEP_OK;
+        break;
+    }
+    case 0x08: {                                                         /* ADDI */
+        int64_t sum = (int64_t)(int32_t)reg_read(cpu, rs) + (int64_t)(int16_t)imm;
+        if (sum > INT32_MAX || sum < INT32_MIN)
+            status = raise_exception(cpu, IOP_EXC_OV, pc, was_delay, 0u);
+        else { reg_write(cpu, rt, (uint32_t)sum); status = IOP_STEP_OK; }
+        break;
+    }
+    case 0x09: reg_write(cpu, rt, reg_read(cpu, rs) + sign_extend16(imm)); status = IOP_STEP_OK; break;
+    case 0x0A: reg_write(cpu, rt, (int32_t)reg_read(cpu, rs) < (int16_t)imm); status = IOP_STEP_OK; break;
+    case 0x0B: reg_write(cpu, rt, reg_read(cpu, rs) < sign_extend16(imm)); status = IOP_STEP_OK; break;
+    case 0x0C: reg_write(cpu, rt, reg_read(cpu, rs) & imm); status = IOP_STEP_OK; break;
+    case 0x0D: reg_write(cpu, rt, reg_read(cpu, rs) | imm); status = IOP_STEP_OK; break;
+    case 0x0E: reg_write(cpu, rt, reg_read(cpu, rs) ^ imm); status = IOP_STEP_OK; break;
+    case 0x0F: reg_write(cpu, rt, imm << 16); status = IOP_STEP_OK; break;
+    case 0x10: status = execute_cop0(cpu, ins, pc, was_delay); break;
+    case 0x20: case 0x24: case 0x21: case 0x25: case 0x23: {          /* loads */
+        unsigned width = (op == 0x20u || op == 0x24u) ? 1u :
+                         (op == 0x21u || op == 0x25u) ? 2u : 4u;
+        address = effective_address(cpu, rs, imm);
+        status = read_aligned(cpu, address, op == 0x23u ? 4u : width, pc, was_delay, &value);
+        if (status == IOP_STEP_OK) {
+            if (op == 0x20u) value = (uint32_t)(int32_t)(int8_t)value;
+            else if (op == 0x21u) value = (uint32_t)(int32_t)(int16_t)value;
+            reg_write(cpu, rt, value);
+        }
+        break;
+    }
+    case 0x22: case 0x26: {                                               /* LWL / LWR */
+        address = effective_address(cpu, rs, imm);
+        uint32_t word = 0u;
+        status = read_aligned(cpu, address & ~3u, 4u, pc, was_delay, &word);
+        if (status == IOP_STEP_OK) {
+            uint32_t old = reg_read(cpu, rt), k = address & 3u;
+            if (op == 0x22u) {
+                static const uint32_t masks[4] = {0x00FFFFFFu,0x0000FFFFu,0x000000FFu,0u};
+                value = (old & masks[k]) | (word << ((3u-k)*8u));
+            } else {
+                static const uint32_t masks[4] = {0u,0xFF000000u,0xFFFF0000u,0xFFFFFF00u};
+                value = (old & masks[k]) | (word >> (k*8u));
+            }
+            reg_write(cpu, rt, value);
+        }
+        break;
+    }
+    case 0x28: case 0x29: case 0x2B: {                                   /* stores */
+        unsigned width = op == 0x28u ? 1u : op == 0x29u ? 2u : 4u;
+        address = effective_address(cpu, rs, imm);
+        status = write_aligned(cpu, address, width, reg_read(cpu, rt), pc, was_delay);
+        break;
+    }
+    case 0x2A: case 0x2E: {                                               /* SWL / SWR */
+        address = effective_address(cpu, rs, imm);
+        uint32_t aligned = address & ~3u, old = 0u, src = reg_read(cpu, rt);
+        status = read_aligned(cpu, aligned, 4u, pc, was_delay, &old);
+        if (status == IOP_STEP_OK) {
+            uint32_t k = address & 3u;
+            if (op == 0x2Au) {
+                static const uint32_t masks[4] = {0xFFFFFF00u,0xFFFF0000u,0xFF000000u,0u};
+                value = (old & masks[k]) | (src >> ((3u-k)*8u));
+            } else {
+                static const uint32_t masks[4] = {0u,0x000000FFu,0x0000FFFFu,0x00FFFFFFu};
+                value = (old & masks[k]) | (src << (k*8u));
+            }
+            status = write_aligned(cpu, aligned, 4u, value, pc, was_delay);
+        }
+        break;
+    }
+    case 0x2F:                                                             /* CACHE */
+        status = IOP_STEP_OK; break;
+    default:
+        status = raise_exception(cpu, IOP_EXC_RI, pc, was_delay, 0u);
+        break;
+    }
+
+    cpu->r[0] = 0u;
+    return status;
+}
+
+IOPRunResult iop_cpu_run(IOPCPU *cpu, uint64_t instruction_budget) {
+    IOPRunResult result;
+    memset(&result, 0, sizeof(result));
+    result.result = IOP_STEP_OK;
+    if (!cpu) { result.result = IOP_STEP_BUS_ERROR; return result; }
+
+    while (result.executed < instruction_budget) {
+        const uint32_t pc = cpu->pc;
+        IOPStepResult step = iop_cpu_step(cpu);
+        if (step != IOP_STEP_OK) {
+            result.result = step;
+            result.pc = pc;
+            result.instruction = cpu->last_instruction;
+            result.exception = cpu->last_exception;
+            return result;
+        }
+        ++result.executed;
+        if (cpu->halted) break;
+    }
+    result.pc = cpu->pc;
+    result.instruction = cpu->last_instruction;
+    result.exception = cpu->last_exception;
+    return result;
+}
