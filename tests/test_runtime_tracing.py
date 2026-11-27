@@ -65,16 +65,16 @@ def main() -> int:
         # MTC0 EPC; ERET; the target returns. ERET must be traced with source and target PCs.
         eret_elf = work / "eret.elf"
         words = [
-            0x3C080010,  # lui t0, 0x0010
+            0x3C080100,  # lui t0, 0x0100
             0x35080020,  # ori t0,t0,0x20
             0x40887000,  # mtc0 t0,EPC
             0x42000018,  # eret
-            0x0C400008, 0,  # dead-after-ERET JAL roots target 0x00100020 for the recompiler
+            0x0C400008, 0,  # dead-after-ERET JAL roots target 0x01000020 for the recompiler
             0, 0,
             0x2402002A,  # target: v0=42
             0x03E00008, 0,
         ]
-        make_elf(words, eret_elf, base=0x00100000)
+        make_elf(words, eret_elf, base=0x01000000)
         eret_out = work / "eret_out"
         run([translator, eret_elf, "-o", eret_out], cwd=ROOT)
         eret_runner = work / "eret_runner"
@@ -83,9 +83,9 @@ def main() -> int:
         eret_run = run([eret_runner, eret_elf, "--trace-exceptions"],
                        cwd=ROOT, capture=True)
         print("ERET TRACE TEST OUTPUT:\\n" + eret_run.stdout)
-        if "[trace:exception] #1 ERET pc=0010000C" not in eret_run.stdout:
+        if "[trace:exception] #1 ERET pc=0100000C" not in eret_run.stdout:
             raise SystemExit("ERET trace omitted the correct source PC")
-        if "target=00100020" not in eret_run.stdout or "final-v0=000000000000002A" not in eret_run.stdout:
+        if "target=01000020" not in eret_run.stdout or "final-v0=000000000000002A" not in eret_run.stdout:
             raise SystemExit("ERET trace or dynamic transfer target is incorrect")
         if "exceptions=1" not in eret_run.stdout:
             raise SystemExit("runtime summary did not count ERET")
