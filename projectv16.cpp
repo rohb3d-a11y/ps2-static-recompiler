@@ -2458,6 +2458,11 @@ static u32 mmio_merge32_part(u32 base, u32 addr, int size, u32 oldv, u64 value) 
     mask <<= shift;
     return (oldv & ~mask) | (((u32)value << shift) & mask);
 }
+static u32 mmio_lane_value(u32 addr, int size, u64 value) {
+    u32 shift = (addr & 3u) * 8u;
+    u32 mask = size >= 4 ? 0xFFFFFFFFu : ((1u << (size * 8)) - 1u);
+    return ((u32)value & mask) << shift;
+}
 
 u64 hw_read(u32 a, int size) {
     u8* mem = NULL; u64 v = 0;
@@ -2525,9 +2530,12 @@ void hw_write(u32 a, u64 v, int size) {
     if (p >= SIF_EE_REG_BASE && p <= SIF_EE_REG_BASE + SIF_REG_BD6) {
         u32 base = SIF_EE_REG_BASE + ((p - SIF_EE_REG_BASE) & ~3u);
         u32 oldv = sif_read_ee_reg(&g_sif, base);
-        u32 merged = mmio_merge32_part(base, p, size, oldv, v);
-        if (sif_write_ee_reg(&g_sif, base, merged) != SIF_OK)
-            ps2_runtime_error("SIF register write failed", base, merged);
+        u32 offset = base - SIF_EE_REG_BASE;
+        u32 value = (offset == SIF_REG_MSFLAG || offset == SIF_REG_SMFLAG)
+            ? mmio_lane_value(p, size, v)
+            : mmio_merge32_part(base, p, size, oldv, v);
+        if (sif_write_ee_reg(&g_sif, base, value) != SIF_OK)
+            ps2_runtime_error("SIF register write failed", base, value);
         return;
     }
     if (p >= 0x12001000u && p < 0x12001004u) {
@@ -2688,12 +2696,8 @@ static int ps2_iop_bus_read(void* opaque, u32 address, unsigned width, u32* valu
     if (address >= SIF_IOP_REG_BASE && address <= SIF_IOP_REG_BASE + SIF_REG_BD6) {
         u32 base = SIF_IOP_REG_BASE + ((address - SIF_IOP_REG_BASE) & ~3u);
         u32 reg = sif_read_iop_reg(&g_sif, base);
-        if (base == address || width == 4u) {
-            *value = width == 4u ? reg :
-                width == 2u ? ((reg >> ((address & 2u) * 8u)) & 0xFFFFu) :
-                ((reg >> ((address & 3u) * 8u)) & 0xFFu);
-            return 1;
-        }
+        *value = (u32)mmio_read32_part(base, address, (int)width, reg);
+        return 1;
     }
     if (address >= 0x1F801070u && address <= 0x1F801078u) {
         u32 base = address & ~3u;
@@ -2713,8 +2717,11 @@ static int ps2_iop_bus_write(void* opaque, u32 address, unsigned width, u32 valu
     if (address >= SIF_IOP_REG_BASE && address <= SIF_IOP_REG_BASE + SIF_REG_BD6) {
         u32 base = SIF_IOP_REG_BASE + ((address - SIF_IOP_REG_BASE) & ~3u);
         u32 oldv = sif_read_iop_reg(&g_sif, base);
-        u32 merged = mmio_merge32_part(base, address, (int)width, oldv, value);
-        return sif_write_iop_reg(&g_sif, base, merged) == SIF_OK;
+        u32 offset = base - SIF_IOP_REG_BASE;
+        u32 written = (offset == SIF_REG_MSFLAG || offset == SIF_REG_SMFLAG)
+            ? mmio_lane_value(address, (int)width, value)
+            : mmio_merge32_part(base, address, (int)width, oldv, value);
+        return sif_write_iop_reg(&g_sif, base, written) == SIF_OK;
     }
     if (address >= 0x1F801070u && address <= 0x1F801078u) {
         u32 base = address & ~3u;
