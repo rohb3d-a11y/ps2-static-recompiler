@@ -89,6 +89,10 @@ def main() -> int:
         if "[trace:syscall] #1 exit pc=0010001C nr=131 id=131" not in alias_run.stdout or "v0=00100040" not in alias_run.stdout:
             print("FindAddress alias trace output:\\n" + alias_run.stdout)
             raise SystemExit("FindAddress did not match a KSEG0 pointer alias")
+        find_trace = "[trace:findaddress] #1 pc=0010001C start=00100040 end=00100044 target=0011BC90"
+        if find_trace not in alias_run.stdout or "result=00100040" not in alias_run.stdout:
+            print("FindAddress focused trace output:\\n" + alias_run.stdout)
+            raise SystemExit("FindAddress focused trace omitted its input arguments or result")
 
         # MTC0 EPC; ERET; the target returns. ERET must be traced with source and target PCs.
         eret_elf = work / "eret.elf"
