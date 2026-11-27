@@ -939,7 +939,7 @@ static std::string gen_function(
             out.push_back("/* branch in delay slot not supported at " + hex32(item.pc + 4u) + " */");
             return;
         }
-        out.push_back("c->pc = " + hex32(item.pc + 4u) + "u; g_guest_pc = " + hex32(item.pc + 4u) + "u;");
+        out.push_back("c->pc = " + hex32(item.pc + 4u) + "u; ps2_runtime_set_pc(" + hex32(item.pc + 4u) + "u);");
         emit_or_unimpl(item.dsw, item.pc + 4u, out);
     };
 
@@ -1018,7 +1018,7 @@ static std::string gen_function(
             std::snprintf(lbl, sizeof(lbl), "L_%08X:;", it.pc);
             oss << lbl << "\n";
         }
-        oss << "    c->pc = " << hex32(it.pc) << "u; g_guest_pc = " << hex32(it.pc) << "u;\n";
+        oss << "    c->pc = " << hex32(it.pc) << "u; ps2_runtime_set_pc(" << hex32(it.pc) << "u);\n";
         if (!it.has_ctrl) {
             std::vector<std::string> stmts;
             emit_or_unimpl(it.word, it.pc, stmts);
@@ -1642,6 +1642,7 @@ u32 ps2_find_address(u32 start, u32 end, u32 target);
 void ps2_syscall(Ctx* c);
 void ps2_break(Ctx* c, u32 word);
 void ps2_runtime_set_trace(int syscalls, int exceptions, int mmio);
+void ps2_runtime_set_pc(u32 pc);
 u32 ps2_runtime_get_syscall_count(void);
 u32 ps2_runtime_get_exception_count(void);
 u32 ps2_runtime_get_mmio_trace_count(void);
@@ -1746,6 +1747,7 @@ void ps2_runtime_set_trace(int syscalls, int exceptions, int mmio) {
 u32 ps2_runtime_get_syscall_count(void) { return g_syscall_count; }
 u32 ps2_runtime_get_exception_count(void) { return g_exception_count; }
 u32 ps2_runtime_get_mmio_trace_count(void) { return g_mmio_trace_count; }
+void ps2_runtime_set_pc(u32 pc) { g_guest_pc = pc; }
 
 static void ps2_trace_syscall(Ctx* c, s32 nr, u32 id, const char* phase) {
     if (strcmp(phase, "enter") == 0) ++g_syscall_count;
