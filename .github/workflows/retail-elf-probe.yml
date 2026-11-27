@@ -48,6 +48,25 @@ jobs:
           if [ -f ps2_bios.bin ]; then args+=(--bios ps2_bios.bin); fi
           python3 tools/validate_ps2_inputs.py "${args[@]}"
 
+      - name: Probe IOP BIOS reset path (when private BIOS is configured)
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          if [ ! -f ps2_bios.bin ]; then
+            echo "No PS2_BIOS_URL secret: skipping IOP BIOS execution probe."
+            exit 0
+          fi
+          cc -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror \
+            tools/iop_bios_probe.c vu0_micro/iop_cpu.c vu0_micro/sif.c \
+            -o /tmp/iop_bios_probe
+          set +e
+          timeout --signal=TERM --kill-after=5s 120s \
+            /tmp/iop_bios_probe ps2_bios.bin 1000000 \
+            2>&1 | tee iop-bios-trace.log
+          probe_status=${PIPESTATUS[0]}
+          echo "IOP BIOS probe exit: ${probe_status}"
+          exit 0
+
       - name: Build translator
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic \
@@ -72,6 +91,7 @@ jobs:
           path: |
             elf-report.json
             retail-elf-trace.log
+            iop-bios-trace.log
           if-no-files-found: warn
           retention-days: 3
 
