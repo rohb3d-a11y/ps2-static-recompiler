@@ -11,6 +11,7 @@ extern "C" {
 #define SIF_IOP_RAM_SIZE (2u * 1024u * 1024u)
 #define SIF_MAX_DMA_TRANSFERS 32u
 #define SIF_DMA_HISTORY 64u
+#define SIF_FIFO_CAPACITY (64u * 1024u)
 #define SIF_EE_REG_BASE 0x1000F200u
 #define SIF_IOP_REG_BASE 0x1D000000u
 #define SIF_REG_MSCOM 0x00u
@@ -58,6 +59,10 @@ typedef struct {
 
 typedef struct {
     uint8_t iop_ram[SIF_IOP_RAM_SIZE];
+    uint8_t fifo_sif0[SIF_FIFO_CAPACITY];
+    uint8_t fifo_sif1[SIF_FIFO_CAPACITY];
+    uint32_t sif0_head, sif0_tail, sif0_used;
+    uint32_t sif1_head, sif1_tail, sif1_used;
     uint32_t regs[7];
     uint32_t legacy_regs[5];
     uint32_t sys_regs[3];
@@ -75,6 +80,11 @@ uint32_t sif_read_iop_reg(const SIFState *state, uint32_t address);
 SIFResult sif_write_iop_reg(SIFState *state, uint32_t address, uint32_t value);
 SIFResult sif_set_reg(SIFState *state, uint32_t reg, uint32_t value);
 uint32_t sif_get_reg(const SIFState *state, uint32_t reg);
+SIFResult sif_ee_send(SIFState *state, const void *data, size_t bytes);
+SIFResult sif_iop_receive(SIFState *state, void *data, size_t bytes);
+SIFResult sif_iop_send(SIFState *state, const void *data, size_t bytes);
+SIFResult sif_ee_receive(SIFState *state, void *data, size_t bytes);
+uint32_t sif_fifo_available(const SIFState *state, int iop_to_ee);
 SIFResult sif_submit_dma(SIFState *state,
                          const uint8_t *ee_ram,
                          size_t ee_ram_size,
