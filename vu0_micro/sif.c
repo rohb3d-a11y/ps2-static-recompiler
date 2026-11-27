@@ -38,7 +38,7 @@ static int sif_reg_index(uint32_t offset) {
     case SIF_REG_MSCOM: return 0;
     case SIF_REG_SMCOM: return 1;
     case SIF_REG_MSFLAG: return 2;
-    case SIF_LEGACY_REG_SMFLAG: return 3;
+    case SIF_REG_SMFLAG: return 3;
     case SIF_REG_CTRL: return 4;
     case SIF_REG_BD6: return 5;
     default: return -1;
