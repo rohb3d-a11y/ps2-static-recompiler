@@ -38,7 +38,7 @@ static int sif_reg_index(uint32_t offset) {
     case SIF_REG_MSCOM: return 0;
     case SIF_REG_SMCOM: return 1;
     case SIF_REG_MSFLAG: return 2;
-    case SIF_REG_SMFLAG: return 3;
+    case SIF_LEGACY_REG_SMFLAG: return 3;
     case SIF_REG_CTRL: return 4;
     case SIF_REG_BD6: return 5;
     default: return -1;
@@ -87,7 +87,7 @@ SIFResult sif_set_reg(SIFState *state, uint32_t reg, uint32_t value) {
         state->sys_regs[reg - SIF_REG_ID_SYSTEM] = value;
         return SIF_OK;
     }
-    if (reg >= SIF_REG_MAINADDR && reg <= SIF_REG_SMFLAG) {
+    if (reg >= SIF_LEGACY_REG_MAINADDR && reg <= SIF_LEGACY_REG_SMFLAG) {
         state->regs[reg] = value;
         return SIF_OK;
     }
@@ -98,7 +98,7 @@ uint32_t sif_get_reg(const SIFState *state, uint32_t reg) {
     if (!state) return 0u;
     if (reg >= SIF_REG_ID_SYSTEM && reg <= SIF_REG_ID_SYSTEM + 2u)
         return state->sys_regs[reg - SIF_REG_ID_SYSTEM];
-    if (reg >= SIF_REG_MAINADDR && reg <= SIF_REG_SMFLAG)
+    if (reg >= SIF_LEGACY_REG_MAINADDR && reg <= SIF_LEGACY_REG_SMFLAG)
         return state->regs[reg];
     return 0u;
 }
