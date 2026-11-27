@@ -71,6 +71,10 @@ static void test_sif1_receive_normal_and_resume(void) {
     write_reg(&dma, IOP_DMA_D10_BASE, 0x00001000u);
     write_reg(&dma, IOP_DMA_D10_BASE + 4u, 4u); /* Four 32-bit words. */
     write_reg(&dma, IOP_DMA_D10_BASE + 8u, IOP_DMA_CHCR_STR); /* EE -> IOP. */
+    fprintf(stderr, "DBG chcr=%08X bcr=%08X rem=%u dpcr2=%08X dmacen=%08X fifo=%u err=%u\\n",
+        read_reg(&dma, IOP_DMA_D10_BASE + 8u), dma.sif1.bcr,
+        dma.sif1.remaining_words, dma.dpcr2, dma.dmacen,
+        sif_fifo_available(sif, 0), dma.sif1.error);
     assert(read_reg(&dma, IOP_DMA_D10_BASE + 8u) & IOP_DMA_CHCR_STR);
     assert(dma.sif1.remaining_words == 2u);
     assert(sif_ee_send(sif, words + 2, 2u * sizeof(uint32_t)) == SIF_OK);
