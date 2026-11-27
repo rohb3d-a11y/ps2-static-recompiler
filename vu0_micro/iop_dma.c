@@ -12,16 +12,16 @@
 #define IOP_DMA_MAX_CHAIN_TAGS 4096u
 #define IOP_DMA_CHUNK_BYTES 4096u
 
-static uint32_t width_mask(unsigned width) {
+static uint32_t iop_dma_width_mask(unsigned width) {
     return width == 1u ? 0xFFu : width == 2u ? 0xFFFFu : UINT32_MAX;
 }
 static uint32_t read_lane(uint32_t value, uint32_t address, unsigned width) {
-    return (value >> ((address & 3u) * 8u)) & width_mask(width);
+    return (value >> ((address & 3u) * 8u)) & iop_dma_width_mask(width);
 }
 static uint32_t write_lane(uint32_t old, uint32_t address,
                            unsigned width, uint32_t value) {
     unsigned shift = (address & 3u) * 8u;
-    uint32_t mask = width_mask(width) << shift;
+    uint32_t mask = iop_dma_width_mask(width) << shift;
     return (old & ~mask) | ((value << shift) & mask);
 }
 static int memory_read(IOPDMAState *dma, uint32_t address,
