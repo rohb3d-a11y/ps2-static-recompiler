@@ -1662,6 +1662,10 @@ int ps2_iop_read(int fd, void* dst, u32 bytes);
 int ps2_iop_write(int fd, const void* src, u32 bytes);
 s64 ps2_iop_seek(int fd, s64 offset, int origin);
 int ps2_iop_close(int fd);
+int ps2_iop_boot(const char* bios_path);
+u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase);
+int ps2_iop_load_irx(const char* module_path);
+int ps2_iop_link_irx_imports(void);
 u16 ps2_pad_read(u32 port); /* PS2 active-low 16-bit button mask */
 unsigned ps2_runtime_get_unimplemented_count(void);
 unsigned ps2_runtime_get_unmapped_count(void);
@@ -1687,6 +1691,8 @@ static const char* RUNTIME_C = R"(#include "ps2_runtime.h"
 #include "vif1.h"
 #include "dma1.h"
 #include "sif.h"
+#include "iop_cpu.h"
+#include "iop_elf.h"
 #include "vu0_micro.c"
 #include "vif0.c"
 #include "dma0.c"
@@ -1694,6 +1700,8 @@ static const char* RUNTIME_C = R"(#include "ps2_runtime.h"
 #include "vif1.c"
 #include "dma1.c"
 #include "sif.c"
+#include "iop_cpu.c"
+#include "iop_elf.c"
 u8 ps2_ram[PS2_RAM_SIZE];
 static DMA0State g_dma0;
 static VU0State g_vu0;
@@ -1702,6 +1710,16 @@ static DMA1State g_dma1;
 static VU1State g_vu1;
 static VIF1State g_vif1;
 static SIFState g_sif;
+static IOPCPU g_iop_cpu;
+static u8* g_iop_bios = NULL;
+static size_t g_iop_bios_size = 0u;
+static int g_iop_initialized = 0;
+static int g_iop_trace = 0;
+static u32 g_iop_i_stat = 0u, g_iop_i_mask = 0u;
+static IOPIrxRegistry g_iop_exports;
+static IOPElfImage g_iop_modules[IOP_IRX_MAX_MODULES];
+static u32 g_iop_module_count = 0u;
+static u32 g_iop_module_cursor = 0x00010000u;
 static int g_vu0_initialized = 0;
 static int g_vu1_initialized = 0;
 static void ps2_vu0_runtime_init(void);
@@ -2663,6 +2681,176 @@ int ps2_iop_close(int fd) {
     if (fd < 3 || fd >= IOP_FILE_SLOTS + 3 || !g_iop_files[fd - 3]) return -1;
     int rc = fclose(g_iop_files[fd - 3]); g_iop_files[fd - 3] = NULL; return rc == 0 ? 0 : -1;
 }
+
+static int ps2_iop_bus_read(void* opaque, u32 address, unsigned width, u32* value) {
+    (void)opaque;
+    if (!value) return 0;
+    if (address >= SIF_IOP_REG_BASE && address <= SIF_IOP_REG_BASE + SIF_REG_BD6) {
+        u32 base = SIF_IOP_REG_BASE + ((address - SIF_IOP_REG_BASE) & ~3u);
+        u32 reg = sif_read_iop_reg(&g_sif, base);
+        if (base == address || width == 4u) {
+            *value = width == 4u ? reg :
+                width == 2u ? ((reg >> ((address & 2u) * 8u)) & 0xFFFFu) :
+                ((reg >> ((address & 3u) * 8u)) & 0xFFu);
+            return 1;
+        }
+    }
+    if (address >= 0x1F801070u && address <= 0x1F801078u) {
+        u32 base = address & ~3u;
+        u32 reg = base == 0x1F801070u ? g_iop_i_stat :
+                  base == 0x1F801074u ? g_iop_i_mask : 0u;
+        unsigned shift = (address & 3u) * 8u;
+        *value = width == 4u ? reg :
+                 width == 2u ? ((reg >> (shift & ~15u)) & 0xFFFFu) :
+                 ((reg >> shift) & 0xFFu);
+        return 1;
+    }
+    return 0;
+}
+
+static int ps2_iop_bus_write(void* opaque, u32 address, unsigned width, u32 value) {
+    (void)opaque;
+    if (address >= SIF_IOP_REG_BASE && address <= SIF_IOP_REG_BASE + SIF_REG_BD6) {
+        u32 base = SIF_IOP_REG_BASE + ((address - SIF_IOP_REG_BASE) & ~3u);
+        u32 oldv = sif_read_iop_reg(&g_sif, base);
+        u32 merged = mmio_merge32_part(base, address, (int)width, oldv, value);
+        return sif_write_iop_reg(&g_sif, base, merged) == SIF_OK;
+    }
+    if (address >= 0x1F801070u && address <= 0x1F801078u) {
+        u32 base = address & ~3u;
+        if (base == 0x1F801070u) g_iop_i_stat &= ~((u32)value << ((address & 3u) * 8u));
+        else if (base == 0x1F801074u) g_iop_i_mask = mmio_merge32_part(base, address, (int)width, g_iop_i_mask, value);
+        return 1;
+    }
+    return 0;
+}
+
+static int ps2_iop_read_file(const char* path, u8** bytes, size_t* size) {
+    FILE* f = fopen(path, "rb");
+    long length;
+    u8* buffer;
+    if (!f) { perror(path); return 0; }
+    if (fseek(f, 0, SEEK_END) != 0 || (length = ftell(f)) <= 0 ||
+        length > 16L * 1024L * 1024L || fseek(f, 0, SEEK_SET) != 0) {
+        fprintf(stderr, "[iop] invalid image length: %s\\n", path);
+        fclose(f);
+        return 0;
+    }
+    buffer = (u8*)malloc((size_t)length);
+    if (!buffer) { fclose(f); return 0; }
+    if (fread(buffer, 1, (size_t)length, f) != (size_t)length) {
+        fprintf(stderr, "[iop] short read: %s\\n", path);
+        free(buffer);
+        fclose(f);
+        return 0;
+    }
+    fclose(f);
+    *bytes = buffer;
+    *size = (size_t)length;
+    return 1;
+}
+
+int ps2_iop_boot(const char* bios_path) {
+    IOPBus bus;
+    if (!bios_path || !*bios_path) return -1;
+    free(g_iop_bios);
+    g_iop_bios = NULL;
+    g_iop_bios_size = 0u;
+    if (!ps2_iop_read_file(bios_path, &g_iop_bios, &g_iop_bios_size)) return -1;
+    if (g_iop_bios_size != 4u * 1024u * 1024u)
+        fprintf(stderr, "[iop] warning: BIOS size is %zu bytes (common dump is 4 MiB)\\n", g_iop_bios_size);
+    memset(&g_iop_exports, 0, sizeof(g_iop_exports));
+    memset(g_iop_modules, 0, sizeof(g_iop_modules));
+    g_iop_module_count = 0u;
+    g_iop_module_cursor = 0x00010000u;
+    g_iop_i_stat = g_iop_i_mask = 0u;
+    bus.opaque = NULL;
+    bus.read = ps2_iop_bus_read;
+    bus.write = ps2_iop_bus_write;
+    iop_cpu_init(&g_iop_cpu, g_sif.iop_ram, sizeof(g_sif.iop_ram),
+                 g_iop_bios, g_iop_bios_size, &bus);
+    g_iop_initialized = 1;
+    fprintf(stderr, "[iop] BIOS loaded: %zu bytes, reset PC=%08X\\n",
+            g_iop_bios_size, g_iop_cpu.pc);
+    return 0;
+}
+
+u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
+    u64 executed = 0u;
+    u32 exceptions = 0u;
+    if (!g_iop_initialized || instruction_budget == 0u) return 0u;
+    while (executed < instruction_budget) {
+        u32 pc = g_iop_cpu.pc;
+        IOPStepResult result = iop_cpu_step(&g_iop_cpu);
+        ++executed;
+        if (result == IOP_STEP_OK) continue;
+        if (result == IOP_STEP_EXCEPTION) {
+            ++exceptions;
+            if (g_iop_trace || g_iop_cpu.last_exception == 6u || g_iop_cpu.last_exception == 7u) {
+                fprintf(stderr, "[iop:exception] phase=%s code=%u pc=%08X instr=%08X epc=%08X cause=%08X status=%08X badvaddr=%08X vector=%08X\\n",
+                    phase ? phase : "run", g_iop_cpu.last_exception, pc,
+                    g_iop_cpu.last_instruction, g_iop_cpu.cp0[14], g_iop_cpu.cp0[13],
+                    g_iop_cpu.cp0[12], g_iop_cpu.last_bad_vaddr, g_iop_cpu.pc);
+            }
+            if (g_iop_cpu.last_exception >= 4u && g_iop_cpu.last_exception <= 7u)
+                break;
+            if (exceptions >= 128u) break;
+            continue;
+        }
+        fprintf(stderr, "[iop] step failure result=%u phase=%s pc=%08X instr=%08X\\n",
+            (unsigned)result, phase ? phase : "run", pc, g_iop_cpu.last_instruction);
+        break;
+    }
+    fprintf(stderr, "[iop] phase=%s executed=%llu exceptions=%u pc=%08X next=%08X cycles=%u\\n",
+        phase ? phase : "run", (unsigned long long)executed, exceptions,
+        g_iop_cpu.pc, g_iop_cpu.next_pc, g_iop_cpu.cycles);
+    return executed;
+}
+
+int ps2_iop_load_irx(const char* module_path) {
+    u8* file = NULL;
+    size_t file_size = 0u;
+    IOPElfImage image;
+    IOPElfResult result;
+    if (!g_iop_initialized || !module_path || !*module_path) return -1;
+    if (g_iop_module_count >= IOP_IRX_MAX_MODULES) return -1;
+    if (!ps2_iop_read_file(module_path, &file, &file_size)) return -1;
+    result = iop_elf_load(file, file_size, g_sif.iop_ram, sizeof(g_sif.iop_ram),
+                         g_iop_module_cursor, NULL, NULL, &image);
+    free(file);
+    if (result != IOP_ELF_OK) {
+        fprintf(stderr, "[iop] IRX load failed: %s (%s)\\n",
+                module_path, iop_elf_result_string(result));
+        return -1;
+    }
+    if (iop_irx_register_exports(g_sif.iop_ram, sizeof(g_sif.iop_ram),
+                                &image, &g_iop_exports) != IOP_ELF_OK) {
+        fprintf(stderr, "[iop] IRX export registration failed: %s\\n", module_path);
+        return -1;
+    }
+    g_iop_modules[g_iop_module_count++] = image;
+    g_iop_module_cursor = (image.load_end + 15u) & ~15u;
+    fprintf(stderr, "[iop] IRX loaded: %s name=%s entry=%08X gp=%08X\\n",
+            module_path, image.module_name, image.entry, image.gp);
+    return 0;
+}
+
+int ps2_iop_link_irx_imports(void) {
+    int errors = 0;
+    for (u32 i = 0; i < g_iop_module_count; ++i) {
+        IOPElfResult result = iop_irx_resolve_imports(g_sif.iop_ram,
+            sizeof(g_sif.iop_ram), &g_iop_modules[i], &g_iop_exports);
+        if (result != IOP_ELF_OK) {
+            ++errors;
+            fprintf(stderr, "[iop] IRX import link failed module=%u: %s\\n",
+                i, iop_elf_result_string(result));
+        }
+    }
+    fprintf(stderr, "[iop] IRX modules=%u exports=%u link-errors=%d\\n",
+        g_iop_module_count, g_iop_exports.count, errors);
+    return errors == 0 ? 0 : -1;
+}
+
 u16 ps2_pad_read(u32 port) { return gs_pad_read(port); }
 
 #ifdef PS2_NO_GS
