@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate locally supplied PS2 BIOS, retail ELF, and split disc-image parts.
+"""Validate locally supplied PS2 retail ELF, optional BIOS, and split disc-image parts.
 
 This tool never uploads or modifies the supplied assets. It emits hashes and
 structural diagnostics so a local test run can be reproduced without committing
@@ -176,18 +176,19 @@ def test_archive(parts: list[Path]) -> dict[str, Any]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--elf", type=Path, required=True, help="locally dumped PS2 game ELF")
-    parser.add_argument("--bios", type=Path, required=True, help="locally dumped PS2 BIOS ROM")
+    parser.add_argument("--bios", type=Path, help="optional locally dumped PS2 BIOS ROM (not needed for direct ELF execution)")
     parser.add_argument("--parts", nargs="*", type=Path, default=[], help="all .7z.001, .002, ... parts")
     parser.add_argument("--test-archive", action="store_true", help="run 7z test if 7z/7zz is installed")
     parser.add_argument("--json", type=Path, help="also write report JSON to this path")
     args = parser.parse_args()
 
     try:
-        for label, path in (("ELF", args.elf), ("BIOS", args.bios)):
-            if not path.is_file():
-                raise ValueError(f"{label} file does not exist: {path}")
+        if not args.elf.is_file():
+            raise ValueError(f"ELF file does not exist: {args.elf}")
+        if args.bios is not None and not args.bios.is_file():
+            raise ValueError(f"BIOS file does not exist: {args.bios}")
         elf = validate_elf(args.elf)
-        bios = validate_bios(args.bios)
+        bios = validate_bios(args.bios) if args.bios is not None else None
         archive = validate_parts(args.parts)
         report: dict[str, Any] = {
             "status": "validated",
