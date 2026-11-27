@@ -2198,12 +2198,14 @@ void ps2_syscall(Ctx* c) {
     u32 a0 = (u32)c->r[4].lo;
     u32 a1 = (u32)c->r[5].lo;
     s32 result = 0;
+    const u32 syscall_pc = c->pc;
     ps2_trace_syscall(c, nr, n, "enter");
 
     /* SetSyscall handlers are guest function pointers. Dispatch before built-ins,
        except for syscall 0x74 itself so a guest cannot recurse during registration. */
     if (n != 0x74u && n < 256u && g_syscall_handlers[n] != 0u) {
         ps2_call(c, g_syscall_handlers[n]);
+        c->pc = syscall_pc;
         ps2_trace_syscall(c, nr, n, "exit");
         return;
     }
