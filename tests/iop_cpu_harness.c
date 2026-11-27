@@ -13,18 +13,34 @@ static void put32(uint8_t *memory, uint32_t address, uint32_t value) {
 static int sif_bus_read(void *opaque, uint32_t address,
                         unsigned width, uint32_t *value) {
     SIFState *sif = (SIFState *)opaque;
-    if (width != 4u || address < SIF_IOP_REG_BASE ||
+    if (!value || (width != 1u && width != 2u && width != 4u) ||
+        address < SIF_IOP_REG_BASE ||
         address > SIF_IOP_REG_BASE + SIF_REG_BD6) return 0;
-    *value = sif_read_iop_reg(sif, address);
+    uint32_t base = address & ~3u;
+    uint32_t reg = sif_read_iop_reg(sif, base);
+    unsigned shift = (address & 3u) * 8u;
+    uint32_t mask = width == 4u ? UINT32_MAX :
+        width == 2u ? 0xFFFFu : 0xFFu;
+    *value = (reg >> shift) & mask;
     return 1;
 }
 
 static int sif_bus_write(void *opaque, uint32_t address,
                          unsigned width, uint32_t value) {
     SIFState *sif = (SIFState *)opaque;
-    if (width != 4u || address < SIF_IOP_REG_BASE ||
+    if ((width != 1u && width != 2u && width != 4u) ||
+        address < SIF_IOP_REG_BASE ||
         address > SIF_IOP_REG_BASE + SIF_REG_BD6) return 0;
-    return sif_write_iop_reg(sif, address, value) == SIF_OK;
+    uint32_t base = address & ~3u;
+    uint32_t offset = base - SIF_IOP_REG_BASE;
+    uint32_t old = sif_read_iop_reg(sif, base);
+    unsigned shift = (address & 3u) * 8u;
+    uint32_t lane_mask = width == 4u ? UINT32_MAX :
+        width == 2u ? 0xFFFFu : 0xFFu;
+    uint32_t written = (offset == SIF_REG_MSFLAG || offset == SIF_REG_SMFLAG)
+        ? ((value & lane_mask) << shift)
+        : ((old & ~(lane_mask << shift)) | ((value & lane_mask) << shift));
+    return sif_write_iop_reg(sif, base, written) == SIF_OK;
 }
 
 static void test_arithmetic_memory_and_delay_slots(void) {
