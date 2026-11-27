@@ -2451,6 +2451,20 @@ static void hw_shadow_write(u32 addr, int size, u64 value) {
     }
 }
 
+#define EE_DMA_D5_CHCR 0x1000C000u
+#define EE_DMA_D5_MADR 0x1000C010u
+#define EE_DMA_D5_QWC  0x1000C020u
+#define EE_DMA_D5_TADR 0x1000C030u
+#define EE_DMA_D6_CHCR 0x1000C400u
+#define EE_DMA_D6_MADR 0x1000C410u
+#define EE_DMA_D6_QWC  0x1000C420u
+#define EE_DMA_D6_TADR 0x1000C430u
+#define EE_DMA_D_CTRL  0x1000E000u
+#define EE_DMA_D_STAT  0x1000E010u
+#define EE_DMA_STR     0x00000100u
+static u32 ps2_ee_sif_dma_read(u32 address, int size, u32 base);
+static void ps2_ee_sif_dma_write(u32 address, u64 value, int size, u32 base);
+
 static u64 mmio_read32_part(u32 base, u32 addr, int size, u32 reg) {
     u32 shift = (addr - base) * 8u;
     u64 mask = size >= 4 ? 0xFFFFFFFFull : ((1ull << (size * 8)) - 1ull);
@@ -2776,18 +2790,6 @@ static int ps2_iop_bus_write(void* opaque, u32 address, unsigned width, u32 valu
     return 0;
 }
 
-
-#define EE_DMA_D5_CHCR 0x1000C000u
-#define EE_DMA_D5_MADR 0x1000C010u
-#define EE_DMA_D5_QWC  0x1000C020u
-#define EE_DMA_D5_TADR 0x1000C030u
-#define EE_DMA_D6_CHCR 0x1000C400u
-#define EE_DMA_D6_MADR 0x1000C410u
-#define EE_DMA_D6_QWC  0x1000C420u
-#define EE_DMA_D6_TADR 0x1000C430u
-#define EE_DMA_D_CTRL  0x1000E000u
-#define EE_DMA_D_STAT  0x1000E010u
-#define EE_DMA_STR     0x00000100u
 
 static void ps2_ee_dma_complete(Ps2EeSifDma* channel, u32 irq_bit) {
     channel->active = 0;
