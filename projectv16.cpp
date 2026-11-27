@@ -2928,8 +2928,12 @@ static int ps2_env_enabled(const char* name) {
 }
 
 int main(int argc, char** argv) {
-    if (argc < 2) { fprintf(stderr, "usage: %s game.elf [--strict] [--iop-root DIR] [--trace-syscalls] [--trace-exceptions] [--trace-mmio]\n", argv[0]); return 2; }
+    if (argc < 2) { fprintf(stderr, "usage: %s game.elf [--strict] [--iop-root DIR] [--iop-bios BIOS] [--iop-module FILE] [--iop-steps N] [--iop-trace] [--trace-syscalls] [--trace-exceptions] [--trace-mmio]\\n", argv[0]); return 2; }
     const char* elf_path = argv[1];
+    const char* iop_bios_path = NULL;
+    const char* iop_module_paths[IOP_IRX_MAX_MODULES];
+    u32 iop_module_count = 0u;
+    u64 iop_step_budget = 100000u;
     int trace_syscalls = ps2_env_enabled("PS2_TRACE_SYSCALLS");
     int trace_exceptions = ps2_env_enabled("PS2_TRACE_EXCEPTIONS");
     int trace_mmio = ps2_env_enabled("PS2_TRACE_MMIO");
@@ -2938,9 +2942,21 @@ int main(int argc, char** argv) {
         else if (strcmp(argv[i], "--trace-syscalls") == 0) trace_syscalls = 1;
         else if (strcmp(argv[i], "--trace-exceptions") == 0) trace_exceptions = 1;
         else if (strcmp(argv[i], "--trace-mmio") == 0) trace_mmio = 1;
+        else if (strcmp(argv[i], "--iop-trace") == 0) g_iop_trace = 1;
         else if (strcmp(argv[i], "--iop-root") == 0 && i + 1 < argc) {
-            if (ps2_iop_set_root(argv[++i]) != 0) { fprintf(stderr, "invalid IOP root\n"); return 2; }
-        } else { fprintf(stderr, "unknown runner option: %s\n", argv[i]); return 2; }
+            if (ps2_iop_set_root(argv[++i]) != 0) { fprintf(stderr, "invalid IOP root\\n"); return 2; }
+        } else if (strcmp(argv[i], "--iop-bios") == 0 && i + 1 < argc) {
+            iop_bios_path = argv[++i];
+        } else if (strcmp(argv[i], "--iop-module") == 0 && i + 1 < argc) {
+            if (iop_module_count >= IOP_IRX_MAX_MODULES) { fprintf(stderr, "too many IOP modules\\n"); return 2; }
+            iop_module_paths[iop_module_count++] = argv[++i];
+        } else if (strcmp(argv[i], "--iop-steps") == 0 && i + 1 < argc) {
+            char* end = NULL;
+            errno = 0;
+            unsigned long long value = strtoull(argv[++i], &end, 0);
+            if (errno || !end || *end || value == 0u) { fprintf(stderr, "invalid IOP step budget\\n"); return 2; }
+            iop_step_budget = (u64)value;
+        } else { fprintf(stderr, "unknown runner option: %s\\n", argv[i]); return 2; }
     }
     ps2_runtime_set_trace(trace_syscalls, trace_exceptions, trace_mmio);
     sif_init(&g_sif);
@@ -2949,7 +2965,17 @@ int main(int argc, char** argv) {
     u32 entry = 0;
     if (!load_elf(elf_path, &entry)) return 1;
     if (entry != ps2_entry_point)
-        fprintf(stderr, "[warn] ELF entry 0x%08X differs from recompiled entry 0x%08X\n", entry, ps2_entry_point);
+        fprintf(stderr, "[warn] ELF entry 0x%08X differs from recompiled entry 0x%08X\\n", entry, ps2_entry_point);
+    if (iop_bios_path) {
+        if (ps2_iop_boot(iop_bios_path) != 0) return 1;
+        ps2_iop_run_steps(iop_step_budget, "pre-ee");
+        for (u32 i = 0; i < iop_module_count; ++i)
+            (void)ps2_iop_load_irx(iop_module_paths[i]);
+        if (iop_module_count) (void)ps2_iop_link_irx_imports();
+    } else if (iop_module_count) {
+        fprintf(stderr, "[iop] --iop-module requires --iop-bios to initialize IOP RAM\\n");
+        return 2;
+    }
     static Ctx c;
     c.r[29].lo = 0x01FFF000u;
     c.vu_q = 1.0f;
@@ -2957,12 +2983,16 @@ int main(int argc, char** argv) {
     ps2_vu0_runtime_init();
     gs_init();
     if (!g_exit_requested) ps2_call(&c, entry);
-    fprintf(stderr, "[ps2] final-v0=%016llX\n", (unsigned long long)c.r[2].lo);
+    if (g_iop_initialized) ps2_iop_run_steps(iop_step_budget, "post-ee");
+    fprintf(stderr, "[ps2] final-v0=%016llX\\n", (unsigned long long)c.r[2].lo);
     gs_shutdown();
-    fprintf(stderr, "[ps2] run finished: unimplemented=%u unmapped-mmio=%u strict=%d syscalls=%u exceptions=%u traced-mmio=%u\n",
+    fprintf(stderr, "[ps2] run finished: unimplemented=%u unmapped-mmio=%u strict=%d syscalls=%u exceptions=%u traced-mmio=%u\\n",
             g_unimpl_count, g_hw_unmapped_count, g_strict_mode,
             g_syscall_count, g_exception_count, g_mmio_trace_count);
     ps2_trace_mmio_hotspots();
+    free(g_iop_bios);
+    g_iop_bios = NULL;
+    g_iop_initialized = 0;
     return 0;
 }
 #endif /* PS2_RUNTIME_NO_MAIN */
