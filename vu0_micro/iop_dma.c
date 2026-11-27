@@ -160,19 +160,22 @@ static void service_sif0_chain(IOPDMAState *dma) {
                 }
                 ch->tadr += 8u;
             }
-            if (ch->remaining_words == 0u) {
-                ch->tag_source = 0u;
-                ch->tag_active = 0u;
-                if (ch->tag_irq) dma_tag_irq(dma, 9u);
-                if (ch->tag_end) { dma_complete(dma, ch, 9u, 0); return; }
-                continue;
-            }
         }
 
         if (ch->tag_extra_pending) {
             if (SIF_FIFO_CAPACITY - sif_fifo_available(dma->sif, 1) < 8u) return;
             if (sif_iop_send(dma->sif, ch->tag_extra, 8u) != SIF_OK) return;
             ch->tag_extra_pending = 0u;
+        }
+        if (ch->remaining_words == 0u) {
+            int tag_irq = ch->tag_irq != 0u;
+            int tag_end = ch->tag_end != 0u;
+            ch->tag_source = 0u;
+            ch->tag_active = 0u;
+            ch->tag_irq = ch->tag_end = 0u;
+            if (tag_irq) dma_tag_irq(dma, 9u);
+            if (tag_end) { dma_complete(dma, ch, 9u, 0); return; }
+            continue;
         }
 
         uint32_t fifo_free_words =
