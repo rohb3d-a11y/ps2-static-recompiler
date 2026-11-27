@@ -36,6 +36,8 @@ typedef struct {
     uint32_t hi, lo;
     uint32_t pc, next_pc;
     uint32_t cp0[16];
+    uint32_t i_stat, i_mask, i_ctrl;
+    uint32_t timer_count[6], timer_mode[6], timer_target[6];
     uint32_t cycles;
     uint32_t last_instruction;
     uint32_t last_exception;
@@ -65,6 +67,7 @@ void iop_cpu_init(IOPCPU *cpu, uint8_t *ram, size_t ram_size,
                   const IOPBus *bus);
 void iop_cpu_reset(IOPCPU *cpu);
 void iop_cpu_set_pc(IOPCPU *cpu, uint32_t pc);
+void iop_cpu_set_irq(IOPCPU *cpu, uint32_t sources);
 IOPStepResult iop_cpu_step(IOPCPU *cpu);
 IOPRunResult iop_cpu_run(IOPCPU *cpu, uint64_t instruction_budget);
 
