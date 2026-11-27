@@ -5,6 +5,41 @@
 #include <string.h>
 #include "../vu0_micro/sif.h"
 
+
+static void test_sif_fifo_bidirectional_and_wrap(void) {
+    SIFState *state = (SIFState *)calloc(1, sizeof(*state));
+    assert(state != NULL);
+    sif_init(state);
+    uint8_t input[50000], output[50000], extra[30000];
+    for (size_t i = 0; i < sizeof(input); ++i) input[i] = (uint8_t)(i * 17u + 3u);
+
+    /* EE -> IOP on SIF1, including wraparound after partial drain. */
+    assert(sif_ee_send(state, input, 40000u) == SIF_OK);
+    assert(sif_fifo_available(state, 0) == 40000u);
+    assert(sif_iop_receive(state, output, 25000u) == SIF_OK);
+    assert(memcmp(input, output, 25000u) == 0);
+    assert(sif_ee_send(state, input, 30000u) == SIF_OK);
+    assert(sif_iop_receive(state, output, 45000u) == SIF_OK);
+    assert(memcmp(output, input + 25000u, 15000u) == 0);
+    assert(memcmp(output + 15000u, input, 30000u) == 0);
+    assert(sif_fifo_available(state, 0) == 0u);
+    assert(sif_iop_receive(state, output, 1u) == SIF_ERR_CAPACITY);
+
+    /* IOP -> EE on SIF0 uses an independent FIFO and read pointer. */
+    assert(sif_iop_send(state, input, sizeof(input)) == SIF_OK);
+    assert(sif_fifo_available(state, 1) == sizeof(input));
+    assert(sif_ee_receive(state, output, sizeof(output)) == SIF_OK);
+    assert(memcmp(input, output, sizeof(input)) == 0);
+    assert(sif_fifo_available(state, 1) == 0u);
+    memset(extra, 0xA5, sizeof(extra));
+    assert(sif_iop_send(state, extra, sizeof(extra)) == SIF_OK);
+    assert(sif_iop_send(state, extra, 40000u) == SIF_ERR_CAPACITY);
+    assert(sif_fifo_available(state, 1) == sizeof(extra));
+    assert(sif_ee_receive(state, output, 1u) == SIF_OK);
+    assert(output[0] == 0xA5u);
+    free(state);
+}
+
 int main(void) {
     SIFState state;
     uint8_t *ee = (uint8_t *)calloc(1, 32u * 1024u * 1024u);
@@ -59,6 +94,7 @@ int main(void) {
     assert(state.dchain_enabled == 1u);
 
     free(ee);
+    test_sif_fifo_bidirectional_and_wrap();
     puts("SIF HLE TESTS PASS");
     return 0;
 }
