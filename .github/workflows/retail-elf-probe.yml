@@ -2,6 +2,18 @@ name: Retail PS2 ELF probe
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - work/ps2-retail-input-validation
+    paths:
+      - "projectv16.cpp"
+      - "vu0_micro/sif.c"
+      - "vu0_micro/sif.h"
+      - "vu0_micro/iop_cpu.c"
+      - "vu0_micro/iop_cpu.h"
+      - "vu0_micro/iop_elf.c"
+      - "vu0_micro/iop_elf.h"
+      - ".github/workflows/retail-elf-probe.yml"
 
 permissions:
   contents: read
@@ -78,10 +90,14 @@ jobs:
         continue-on-error: true
         run: |
           set -o pipefail
+          run_args=()
+          if [ -f ps2_bios.bin ]; then
+            run_args+=(--iop-bios ps2_bios.bin --iop-steps 100000 --iop-trace)
+          fi
           timeout --signal=INT --kill-after=5s 1500s \
             ./ps2_recomp_v16 SLUS_205.52 -o vice_city_out --run \
               --trace-syscalls --trace-exceptions --trace-mmio \
-              2>&1 | tee retail-elf-trace.log
+              "${run_args[@]}" 2>&1 | tee retail-elf-trace.log
 
       - name: Upload diagnostics only (not the game ELF)
         if: always()
