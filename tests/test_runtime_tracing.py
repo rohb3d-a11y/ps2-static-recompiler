@@ -82,6 +82,7 @@ def main() -> int:
              *generated_sources(eret_out), "-lm", "-o", eret_runner], cwd=ROOT)
         eret_run = run([eret_runner, eret_elf, "--trace-exceptions"],
                        cwd=ROOT, capture=True)
+        print("ERET TRACE TEST OUTPUT:\\n" + eret_run.stdout)
         if "[trace:exception] #1 ERET pc=0010000C" not in eret_run.stdout:
             raise SystemExit("ERET trace omitted the correct source PC")
         if "target=00100020" not in eret_run.stdout or "final-v0=000000000000002A" not in eret_run.stdout:
