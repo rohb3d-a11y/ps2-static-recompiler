@@ -126,6 +126,18 @@ The IOP SIF DMA standalone harness is now included in tests/run_tests.py under A
 - Runtime-tracing run `46194058976` also completed successfully on commit `91e087af008591408858e2c7f462eddc0492bbb3`.
 - These runs verify the synthetic SIF runtime harness and the standalone IOP SIF DMA suite. They do not prove the retail Vice City ELF reaches gameplay.
 
+## Newly verified BIOS RESET module disassembly
+
+The retail-probe BIOS inspection succeeded and identified RESET at ROM offset 0x00000000, size 0x2780. Its first instructions are:
+
+- `mfc0 k0, C0R15` followed by `slti at, k0, 89`.
+- If PRID is below 89, execution jumps to BIOS ROM address `0xBFC02000`; otherwise it jumps to `0xBFC00800`.
+- The RESET payload contains a CP0 exception-state save stub at offset 0x180, storing Cause, Status and EPC at the `0xBFC00000` scratch area, then entering an unconditional loop at 0x1AC.
+
+Important mapping warning: the disassembly at RESET-relative offset 0x134 is printable Sony copyright/product text, not executable MIPS code. Therefore a runtime trace PC of 0x134 cannot be attributed to this exact RESET image loaded at base zero without evidence of a different relocation, overwrite, or another code image. Similarly, RESET-relative 0x558 is an unconditional branch/NOP loop in this BIOS payload; it does not itself perform the low-memory load seen in the separate runtime trace. Keep these mappings separate until the actual loaded bytes at the runtime PC are compared.
+
+The BIOS ROMDIR also reports `IOPBOOT` at offset 0x4A000, size 0x1160, distinct from RESET. The ROM-mapped IOPBOOT stub and RESET module must not be conflated.
+
 ## Exact evidence required for the next fix
 
 Use the next successful retail workflow artifact to capture:
