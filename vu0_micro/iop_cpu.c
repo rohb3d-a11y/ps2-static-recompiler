@@ -524,6 +524,35 @@ void iop_cpu_reset(IOPCPU *cpu) {
     cpu->cp0[15] = 0x0000001Fu;
 }
 
+void iop_cpu_set_memory_read_trace(IOPCPU *cpu,
+                                    IOPMemoryReadTrace callback, void *opaque,
+                                    uint32_t physical_start, uint32_t physical_end,
+                                    uint32_t max_events) {
+    if (!cpu) return;
+    cpu->memory_read_trace = callback;
+    cpu->memory_read_trace_opaque = opaque;
+    cpu->memory_read_trace_start = physical_start;
+    cpu->memory_read_trace_end = physical_end;
+    cpu->memory_read_trace_limit = max_events;
+    cpu->memory_read_trace_count = 0u;
+}
+
+static void trace_data_read(IOPCPU *cpu, uint32_t pc, uint32_t address,
+                            unsigned width, uint32_t value) {
+    uint32_t physical = 0u;
+    if (!cpu || !cpu->memory_read_trace ||
+        cpu->memory_read_trace_count >= cpu->memory_read_trace_limit ||
+        !iop_physical(cpu, address, &physical) ||
+        physical < cpu->memory_read_trace_start ||
+        physical >= cpu->memory_read_trace_end ||
+        (uint64_t)physical + width > cpu->memory_read_trace_end)
+        return;
+
+    ++cpu->memory_read_trace_count;
+    cpu->memory_read_trace(cpu->memory_read_trace_opaque, pc, address,
+                           physical, width, value, cpu->r);
+}
+
 void iop_cpu_set_pc(IOPCPU *cpu, uint32_t pc) {
     if (!cpu) return;
     cpu->pc = pc;
@@ -628,6 +657,9 @@ IOPStepResult iop_cpu_step(IOPCPU *cpu) {
         address = effective_address(cpu, rs, imm);
         status = read_aligned(cpu, address, op == 0x23u ? 4u : width, pc, was_delay, IOP_EXC_DBE, &value);
         if (status == IOP_STEP_OK) {
+            /* Trace the bus value before LB/LH sign extension and before the
+               destination register enters its R3000A load-delay slot. */
+            trace_data_read(cpu, pc, address, width, value);
             if (op == 0x20u) value = (uint32_t)(int32_t)(int8_t)value;
             else if (op == 0x21u) value = (uint32_t)(int32_t)(int16_t)value;
             schedule_load(cpu, rt, value);
