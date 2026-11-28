@@ -38,7 +38,7 @@ These are observations from the reported run, not proof that the hardware regist
 
 ## Why the old PC-to-ROM assumption was wrong
 
-The saved `IOPBOOT` disassembly is rendered at its BIOS ROM mapping (`0xBFC4A000)). At ROM-mapped address `0xBFC4A568` it contains a short zero-return stub, not the runtime wait loop. Therefore runtime PC `0x00000568` must not be treated as the same offset in the ROM-mapped IOPBOOT image.
+The saved `IOPBOOT` disassembly is rendered at its BIOS ROM mapping (`0xBFC4A000`). At ROM-mapped address `0xBFC4A568` it contains a short zero-return stub, not the runtime wait loop. Therefore runtime PC `0x00000568` must not be treated as the same offset in the ROM-mapped IOPBOOT image.
 
 The BIOS `RESET` module is loaded at RAM base zero and is a candidate for the runtime code mapping, but this must be confirmed with the `RESET --load-base 0` disassembly and the live instruction/register trace. The default-branch retail workflow already contains a step to preserve this RESET disassembly.
 
@@ -75,6 +75,24 @@ These traces are designed to identify the real pointer/object and acknowledgemen
 4. Updated the retail workflow to preserve RESET-at-zero disassembly and the bounded retail trace as artifacts.
 
 The eight comparison-test cases passed in an isolated logic check. This does **not** prove that the committed test module, the complete C/C++ suite, the BIOS boot probe, or GTA Vice City itself has passed. The GitHub integration currently returns no workflow-run ID or check status for the latest branch head, so no current CI result is claimed.
+
+## SIF DMA implementation gap identified during source review
+
+The current EE-side SIF0/SIF1 runtime path is a linear-QWC FIFO bridge, not yet a hardware-faithful implementation of the SIF DMA protocol:
+
+- ps2_ee_sif_dma_service() copies QWC * 16 bytes between EE memory and a shared FIFO. It does not decode EE CHCR.MOD or the SIF DMA tag stream.
+- The SIF0 EE channel is initialized by the PS2SDK kernel with CHCR 0x184 (STR + chain mode + TTE), so treating it as an ordinary linear QWC transfer is insufficient.
+- PS2TEK describes SIF0/SIF1 as tag-based FIFO transfers; SIF0 receives the IOP-provided DMA tag stream, and the SIF channels can remain active while their FIFO is empty.
+- The current harness uses CHCR 0x100 for both EE directions and verifies payload movement plus EE D_STAT channel flags. It therefore proves only the simplified linear FIFO path. It does not prove SIF0 chain/tag behavior, SIF1 transfer-list semantics, empty-FIFO resume, DICR/DICR2 interrupt flags, or IOP interrupt delivery.
+
+Relevant protocol facts:
+- EE channel 5 is SIF0 and channel 6 is SIF1.
+- EE D_STAT bits 5 and 6 are their channel-completion flags.
+- IOP DMA channels 9 and 10 are SIF0 and SIF1. Their completion interrupt state is in DICR2, not EE D_STAT.
+- PS2SDK sceSifSetDChain() sets EE SIF0 CHCR to 0x184.
+- SIF1 SifSetDma queues transfer descriptors (src, dest, size, attr) through the EE kernel.
+
+This is now a known functional gap, not a speculative boot flag issue. The next implementation should be split into independently testable parts: (1) EE SIF0 chain/tag receiver including TTE, (2) EE SIF1 transfer-descriptor/tag emission, (3) IOP SIF DMA FIFO backpressure and resume, and (4) IOP DICR2/tag IRQ propagation. Do not mark SIF DMA complete based solely on the current linear harness.
 
 ## Exact evidence required for the next fix
 
