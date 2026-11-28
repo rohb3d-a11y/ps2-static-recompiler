@@ -126,6 +126,12 @@ def main() -> int:
             0x24440004,
             0x3C058008, 0x3C060010, 0x34C60100,
             0x24030083, 0x0000000C,
+            # FindAddress must also see words stored in IOP RAM.
+            0x3C081C00, 0x35080100, 0x3C090010, 0x35290100, 0xAD090000,
+            0x3C041C00, 0x3C051C20, 0x24030083, 0x0000000C,
+            # And in the EE scratchpad window.
+            0x3C087000, 0x35080100, 0xAD090000,
+            0x3C047000, 0x3C057000, 0x34A54000, 0x24030083, 0x0000000C,
             0x03E00008, 0,
         ]
         indexed_words += [0] * ((0x100 - len(indexed_words) * 4) // 4)
@@ -141,11 +147,12 @@ def main() -> int:
         indexed_run = run([indexed_runner, indexed_elf, "--trace-syscalls"],
                           cwd=ROOT, capture=True)
         for expected in ("result=00100100", "result=00100140",
-                         "result=20100100", "result=20100140", "result=30100140"):
+                         "result=20100100", "result=20100140", "result=30100140",
+                         "result=1C000100", "result=70000100"):
             if expected not in indexed_run.stdout:
                 print("FindAddress index trace output:\\n" + indexed_run.stdout)
                 raise SystemExit(f"FindAddress alias enumeration/cache invalidation missed {expected}")
-        if "findaddress-index builds=2 hits=3" not in indexed_run.stdout:
+        if "findaddress-index builds=4 hits=3" not in indexed_run.stdout:
             print("FindAddress index metrics:\\n" + indexed_run.stdout)
             raise SystemExit("FindAddress cache did not reuse its index or invalidate after an EE RAM write")
 
