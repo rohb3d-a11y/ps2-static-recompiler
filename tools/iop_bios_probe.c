@@ -136,10 +136,12 @@ int main(int argc, char **argv) {
             if (executed <= 256u)
                 fprintf(stderr,
                     "[iop-probe:step] n=%" PRIu64 " pc=%08X instr=%08X next=%08X "
-                    "v0=%08X a0=%08X a1=%08X sp=%08X ra=%08X prid=%08X status=%08X cause=%08X\n",
+                    "v0=%08X a0=%08X a1=%08X t0=%08X t1=%08X t2=%08X t3=%08X "
+                    "s0=%08X s1=%08X sp=%08X ra=%08X prid=%08X status=%08X cause=%08X\n",
                     executed, pc, cpu.last_instruction, cpu.next_pc,
-                    cpu.r[2], cpu.r[4], cpu.r[5], cpu.r[29], cpu.r[31],
-                    cpu.cp0[15], cpu.cp0[12], cpu.cp0[13]);
+                    cpu.r[2], cpu.r[4], cpu.r[5], cpu.r[8], cpu.r[9],
+                    cpu.r[10], cpu.r[11], cpu.r[16], cpu.r[17],
+                    cpu.r[29], cpu.r[31], cpu.cp0[15], cpu.cp0[12], cpu.cp0[13]);
             if ((executed % 100000u) == 0u) {
                 uint32_t ram04 = read_ram_u32(sif->iop_ram, sizeof(sif->iop_ram), 0x04u);
                 uint32_t ram58 = read_ram_u32(sif->iop_ram, sizeof(sif->iop_ram), 0x58u);
