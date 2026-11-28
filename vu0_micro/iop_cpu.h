@@ -18,6 +18,13 @@ typedef int (*IOPBusRead)(void *opaque, uint32_t address,
 typedef int (*IOPBusWrite)(void *opaque, uint32_t address,
                            unsigned width, uint32_t value);
 
+/* Optional bounded trace for guest data-load instructions. The register
+   snapshot is the pre-retirement GPR state, preserving R3000A load delay. */
+typedef void (*IOPMemoryReadTrace)(void *opaque, uint32_t pc,
+                                   uint32_t virtual_address,
+                                   uint32_t physical_address, unsigned width,
+                                   uint32_t value, const uint32_t *gpr);
+
 typedef struct {
     void *opaque;
     IOPBusRead read;
@@ -64,6 +71,12 @@ typedef struct {
     const uint8_t *bios;
     size_t bios_size;
     IOPBus bus;
+    IOPMemoryReadTrace memory_read_trace;
+    void *memory_read_trace_opaque;
+    uint32_t memory_read_trace_start;
+    uint32_t memory_read_trace_end;
+    uint32_t memory_read_trace_limit;
+    uint32_t memory_read_trace_count;
 } IOPCPU;
 
 typedef struct {
@@ -80,6 +93,10 @@ void iop_cpu_init(IOPCPU *cpu, uint8_t *ram, size_t ram_size,
 void iop_cpu_reset(IOPCPU *cpu);
 void iop_cpu_set_pc(IOPCPU *cpu, uint32_t pc);
 void iop_cpu_set_irq(IOPCPU *cpu, uint32_t sources);
+void iop_cpu_set_memory_read_trace(IOPCPU *cpu,
+                                    IOPMemoryReadTrace callback, void *opaque,
+                                    uint32_t physical_start, uint32_t physical_end,
+                                    uint32_t max_events);
 IOPStepResult iop_cpu_step(IOPCPU *cpu);
 IOPRunResult iop_cpu_run(IOPCPU *cpu, uint64_t instruction_budget);
 
