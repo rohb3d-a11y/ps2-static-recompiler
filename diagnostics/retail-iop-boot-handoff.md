@@ -1,72 +1,81 @@
-# Retail Vice City IOP/EE boot-handoff diagnosis
+# Retail Vice City IOPBOOT / IOPBTCONF scan investigation
 
 **Date:** 2026-11-28  
-**Target:** private retail ELF `SLUS_205.52` with the user's SCPH-77001 BIOS image  
-**Branch:** `work/ps2-retail-input-validation`  
-**Diagnostic commit:** `7f23c53fe697635326d240cfa46729a0bff01d7e`
+**Target:** private retail ELF `SLUS_205.52` and the user's SCPH-77001 BIOS image  
+**Branch:** `work/ps2-retail-input-validation`
 
-## Verified progress
+> **Supersedes the earlier boot-handoff interpretation.** The IOP loop around runtime PC `0x00000568` is a scan of the `IOPBTCONF` text, not a wait for IOP RAM word `0x04` to be cleared. Do not use the earlier interpretation in this file's history as a basis for code changes.
 
-The SYSMEM staging path now aligns the next BIOS module to a 256-byte boundary. For the captured SYSMEM image, the loaded range is `0x00000800..0x00001490`, so the next aligned address is `0x00001500`. The ELF/IRX harness covers alignment, no-op aligned addresses, unaligned addresses, null output and 32-bit overflow. That harness is included in `tests/run_tests.py`.
+## Verified progress retained
 
-The following CI checks passed on the diagnostic commit:
+The SYSMEM staging path aligns the next BIOS module to a 256-byte boundary. For the captured SYSMEM image, the loaded range is `0x00000800..0x00001490`, so the next aligned address is `0x00001500`. The ELF/IRX harness covers aligned and unaligned addresses, null output and 32-bit overflow.
 
-- PS2 regression suite.
-- Runtime trace tests.
-- Standalone IOP ELF input validation and sanitizer-backed loader tests (on the preceding alignment commit).
+The branch's regression suite includes:
 
-## Retail-run observations
+- IOP R3000A/SIF CPU harness and sanitizer checks.
+- Raw BIOS ROMDIR/module disassembly tests.
+- IOP ELF/IRX loader and relocation tests.
+- Shared EE/IOP memory regression, including the EE-visible IOP RAM window.
 
-The bounded retail run completed its diagnostic steps and was correctly rejected by the final EE safety-budget gate. It did **not** demonstrate a successful game boot.
+## Corrected interpretation of the 0x568 loop
 
-At the IOP pre-EE snapshot:
+The raw `IOPBOOT` module has now been inspected directly from the BIOS. The instructions around `0x00000568` form a character-scanning loop over the boot-configuration text:
 
-- IOP PC is `0x00000568`; the loop reloads the word at IOP RAM address `0x00000004`.
-- `RAM[0x04] = 0x00001C60`.
-- The IOP boot-config module count at `RAM[0x58]` is `0x1D` (29).
-- The IOP SIF MMIO trace has zero reads and zero writes.
-- `SMFLAG = 0` and `MSFLAG = 0`.
+1. A current text/read pointer is compared against the end boundary for the text.
+2. The loop reads the next character from the text.
+3. The scan continues while the pointer has not reached the end boundary.
 
-The DMA snapshot is decisive about the state of the SIF transport at this point:
+Therefore:
 
-| State | Pre-EE | Post-EE |
-|---|---:|---:|
-| IOP DMA channel 9 / SIF0 CHCR | `0` | `0` |
-| IOP DMA channel 10 / SIF1 CHCR | `0` | `0` |
-| EE SIF0 active | `0` | `0` |
-| EE SIF1 active | `0` | `0` |
-| EE-to-IOP FIFO bytes | `0` | `0` |
-| IOP-to-EE FIFO bytes | `0` | `0` |
-| Completed SIF DMA transfers | `0` | `0` |
-| SIF DMA errors | `0` | `0` |
+- `RAM[0x04]` must not be treated as a flag that the EE must clear to release this loop.
+- The observed value `0x00001C60` is an address-like value associated with the configuration text; earlier inspection resolved it to the `Module_Manager` text, not a SIF/DMA status value.
+- The old explanation that this loop was waiting on a SIF handoff flag was incorrect.
+- The absence of SIF DMA activity in the earlier snapshot is an observation about that snapshot only. It does not establish that SIF is the cause of the current IOPBOOT scan state.
 
-The EE-side retail execution made 193,594 `SifGetReg` calls, 193,593 of them polling `SMFLAG`; the last observed value remained zero. The run recorded zero EE writes into IOP RAM and zero EE `SifSetReg` writes. It then exhausted the configured EE instruction budget.
+## What remains to be proven
 
-## Interpretation
+The immediate question is whether the guest-visible text pointer, end boundary, and bytes in IOP RAM agree with the actual `IOPBTCONF` payload extracted from this BIOS.
 
-This is not evidence of a broken SIF FIFO transfer: no SIF DMA was ever started, no bytes entered either FIFO, and neither DMA channel reported a transfer error.
+Capture these values at the scan loop, using the actual register assignments from the raw disassembly (do not assume register names from the old RESET-module test):
 
-The strongest architectural explanation is that the current `--iop-bios` test path advances the IOP BIOS and then enters the retail ELF directly. It does not execute the EE BIOS startup path that normally establishes the EE/IOP boot handoff and SIF initialization before control reaches a retail game. The ELF therefore begins polling a boot flag while the IOP side is still parked in its BIOS bootstrap loop.
+- PC and instruction word for every instruction in the loop.
+- Register holding the current character pointer before and after its increment.
+- Register holding the exclusive end pointer (or the exact comparison limit used by the code).
+- Effective address and access width for every character load.
+- The loaded byte value, including whether it is NUL, CR, LF, or a printable character.
+- The exact IOP RAM byte range covering the configuration text, with a hex dump and ASCII view.
+- The BIOS ROMDIR entry offset/size for `IOPBTCONF`, and the exact destination address/size used when it is copied into IOP RAM.
 
-This diagnosis is supported by the captured state, but the exact EE BIOS handoff sequence still needs to be traced before implementing a compatible bootstrap.
+Compare the runtime buffer byte-for-byte with the ROM payload. Check the following failure modes explicitly:
+
+1. Wrong source ROMDIR offset or file size.
+2. Wrong destination base or an off-by-one end pointer.
+3. Missing or extra NUL terminator.
+4. CR/LF handling or unexpected embedded NUL bytes.
+5. A pointer increment that advances past the final byte before the end comparison.
+6. A stale register value caused by load-delay or branch-delay handling.
+7. Buffer overlap or a later module copy overwriting the configuration text.
+
+## Required instrumentation and tests
+
+Add a bounded IOP memory-read trace for the scan address range. It must report the guest PC, virtual/effective address, normalized physical address, width, returned byte and current pointer/end values. Keep it disabled by default and cap the number of emitted events.
+
+Add a deterministic regression fixture containing a representative configuration string with:
+- ordinary module-name characters,
+- CR/LF line endings,
+- a final NUL terminator,
+- a final-byte boundary case,
+- a deliberately truncated/no-NUL case.
+
+The test must verify the pointer's exact termination condition and ensure no read occurs outside the declared buffer. Add separate tests for load-delay and branch-delay behavior if the trace shows either can affect the comparison.
 
 ## Do not apply these fake fixes
 
-- Do not clear IOP RAM word `0x04` merely to escape the loop.
-- Do not force `SMFLAG`, `MSFLAG`, or `SIFINIT/CMDINIT/BOOTEND` to a guessed value.
-- Do not mark a DMA channel complete or inject arbitrary FIFO bytes.
-- Do not manually jump to LOADCORE while the BIOS handoff protocol is unresolved.
-
-Those actions could bypass the wait but would conceal the missing boot phase and leave later IOP services uninitialized.
+- Do not clear IOP RAM word `0x04` to escape the loop.
+- Do not force `SMFLAG`, `MSFLAG`, `SIFINIT/CMDINIT/BOOTEND`, or DMA completion.
+- Do not inject arbitrary bytes or jump directly to LOADCORE.
+- Do not enlarge the buffer or change the end pointer until the ROM payload and runtime copy have been compared.
 
 ## Next milestone
 
-Trace and implement the real EE-side boot sequence (or a narrowly scoped, protocol-compatible HLE of it):
-
-1. Determine what the IOP BIOS wait at `0x558..0x59C` expects from the EE side.
-2. Identify the precise EE RAM/SIF DMA descriptors, channel direction, flags and completion order used for the handoff.
-3. Reproduce that sequence with real register/FIFO transitions and bounded timeouts.
-4. Verify that IOPBOOT advances into module loading, LOADCORE starts, and the expected boot-complete flag is raised.
-5. Only then re-run `SLUS_205.52` and treat game startup as a pass/fail milestone.
-
-The DMA state trace added in the diagnostic commit is intended to remain available while this work proceeds.
+First prove the `IOPBTCONF` source-to-destination copy and the exact scan bounds. Fix only the demonstrated pointer, copy, byte-content, or CPU-delay defect. Then rerun the IOP BIOS probe and verify that IOPBOOT exits configuration scanning and proceeds to the next real boot stage. A successful game boot or title-screen arrival remains unverified until observed in a bounded retail run.
