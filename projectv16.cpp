@@ -912,7 +912,9 @@ static std::string gen_function(
     std::vector<std::string>& re_notes
 ) {
     auto call_expr = [&](u32 t) -> std::string {
-        return known.count(t) ? (fname(t) + "(c);") : ("ps2_call(c, " + hex32(t) + "u);");
+        if (known.count(t))
+            return "if (ps2_runtime_call_enter(c, " + hex32(t) + "u)) { " + fname(t) + "(c); ps2_runtime_call_leave(); }";
+        return "ps2_call(c, " + hex32(t) + "u);";
     };
 
     auto emit_or_unimpl = [&](u32 w, u32 pc, std::vector<std::string>& out) {
@@ -1651,6 +1653,8 @@ void ps2_break(Ctx* c, u32 word);
 void ps2_runtime_set_trace(int syscalls, int exceptions, int mmio);
 void ps2_runtime_set_pc(u32 pc);
 int ps2_runtime_loop_tick(Ctx* c, u32 pc);
+int ps2_runtime_call_enter(Ctx* c, u32 addr);
+void ps2_runtime_call_leave(void);
 u32 ps2_runtime_get_syscall_count(void);
 u32 ps2_runtime_get_exception_count(void);
 u32 ps2_runtime_get_mmio_trace_count(void);
@@ -1811,6 +1815,20 @@ int ps2_runtime_loop_tick(Ctx* c, u32 pc) {
     g_guest_pc = pc;
     return 1;
 }
+int ps2_runtime_call_enter(Ctx* c, u32 addr) {
+    if (g_exit_requested) return 0;
+    if (g_ps2_call_depth >= 1024u) {
+        fprintf(stderr, "[ps2] EE call-depth limit reached at pc=%08X target=%08X\\n",
+                c ? c->pc : 0u, addr);
+        g_exit_requested = 1;
+        return 0;
+    }
+    ++g_ps2_call_depth;
+    return 1;
+}
+void ps2_runtime_call_leave(void) {
+    if (g_ps2_call_depth) --g_ps2_call_depth;
+}
 static void ps2_trace_mmio_hotspots(void) {
     if (!g_trace_mmio) return;
     u32 emitted = 0;
@@ -1929,14 +1947,7 @@ static void ps2_runtime_error(const char* what, u32 a, u32 b) {
 static u32 ps2_normalize_kernel_alias(u32 addr);
 
 void ps2_call(Ctx* c, u32 addr) {
-    if (g_exit_requested) return;
-    if (g_ps2_call_depth >= 1024u) {
-        fprintf(stderr, "[ps2] EE call-depth limit reached at pc=%08X target=%08X\\n",
-                c ? c->pc : 0u, addr);
-        g_exit_requested = 1;
-        return;
-    }
-    ++g_ps2_call_depth;
+    if (!ps2_runtime_call_enter(c, addr)) return;
     addr = ps2_normalize_kernel_alias(addr);
     int lo = 0, hi = ps2_func_count - 1;
     while (lo <= hi) {
@@ -1944,14 +1955,14 @@ void ps2_call(Ctx* c, u32 addr) {
         u32 a = ps2_func_table[mid].addr;
         if (a == addr) {
             ps2_func_table[mid].fn(c);
-            --g_ps2_call_depth;
+            ps2_runtime_call_leave();
             return;
         }
         if (a < addr) lo = mid + 1; else hi = mid - 1;
     }
     c->r[2].lo = (u64)(s64)-1;
     ps2_runtime_error("call to unrecompiled address", addr, 0);
-    --g_ps2_call_depth;
+    ps2_runtime_call_leave();
 }
 
 void ps2_eret(Ctx* c) {

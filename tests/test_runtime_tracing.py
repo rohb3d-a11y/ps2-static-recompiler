@@ -160,6 +160,20 @@ def main() -> int:
             print("EE loop budget output:\\n" + loop_budget_run.stdout)
             raise SystemExit("EE backward-branch loop budget did not stop the guest loop")
 
+        # Direct calls to known functions are emitted as C calls. They must
+        # share the same depth guard as indirect ps2_call dispatches.
+        recursive_elf = work / "recursive_call.elf"
+        make_elf([0x0C040000, 0, 0x03E00008, 0], recursive_elf)
+        recursive_out = work / "recursive_call_out"
+        run([translator, recursive_elf, "-o", recursive_out], cwd=ROOT)
+        recursive_runner = work / "recursive_call_runner"
+        run([gcc, "-std=c11", "-O0", "-DPS2_NO_GS", "-I", recursive_out,
+             *generated_sources(recursive_out), "-lm", "-o", recursive_runner], cwd=ROOT)
+        recursive_run = run([recursive_runner, recursive_elf], cwd=ROOT, capture=True)
+        if "[ps2] EE call-depth limit reached at pc=00100000 target=00100000" not in recursive_run.stdout:
+            print("EE call-depth output:\\n" + recursive_run.stdout)
+            raise SystemExit("direct recursive guest calls bypassed the EE call-depth guard")
+
         # End-to-end EE <-> IOP SIF DMA over the shared FIFO and runtime MMIO path.
         sif_dma_runner = work / "sif_dma_runtime_runner"
         run([gcc, "-std=c11", "-O0", "-DPS2_NO_GS", "-DPS2_RUNTIME_NO_MAIN",
