@@ -48,18 +48,23 @@ int main(void) {
 
     assert(sif_set_reg(&state, SIF_LEGACY_REG_MSFLAG, 0x12345678u) == SIF_OK);
     assert(sif_get_reg(&state, SIF_LEGACY_REG_MSFLAG) == 0x12345678u);
+    assert(sif_set_reg(&state, SIF_LEGACY_REG_MSFLAG, 0u) == SIF_OK);
     assert(sif_set_reg(&state, SIF_SYSREG_RPCINIT, SIF_STAT_SIFINIT) == SIF_OK);
     assert(sif_get_reg(&state, SIF_SYSREG_RPCINIT) == SIF_STAT_SIFINIT);
     assert(sif_set_reg(&state, 99u, 0u) == SIF_ERR_ARGUMENT);
 
     assert(sif_write_ee_reg(&state, SIF_EE_REG_BASE + SIF_REG_MSFLAG, 0x00030000u) == SIF_OK);
     assert(sif_read_iop_reg(&state, SIF_IOP_REG_BASE + SIF_REG_MSFLAG) == 0x00030000u);
+    assert(sif_get_reg(&state, SIF_LEGACY_REG_MSFLAG) == 0x00030000u);
     assert(sif_write_iop_reg(&state, SIF_IOP_REG_BASE + SIF_REG_MSFLAG, 0x00010000u) == SIF_OK);
     assert(sif_read_ee_reg(&state, SIF_EE_REG_BASE + SIF_REG_MSFLAG) == 0x00020000u);
+    assert(sif_get_reg(&state, SIF_LEGACY_REG_MSFLAG) == 0x00020000u);
     assert(sif_write_iop_reg(&state, SIF_IOP_REG_BASE + SIF_REG_SMFLAG, 0x00040000u) == SIF_OK);
     assert(sif_read_ee_reg(&state, SIF_EE_REG_BASE + SIF_REG_SMFLAG) == 0x00040000u);
+    assert(sif_get_reg(&state, SIF_LEGACY_REG_SMFLAG) == 0x00040000u);
     assert(sif_write_ee_reg(&state, SIF_EE_REG_BASE + SIF_REG_SMFLAG, 0x00040000u) == SIF_OK);
     assert(sif_read_iop_reg(&state, SIF_IOP_REG_BASE + SIF_REG_SMFLAG) == 0u);
+    assert(sif_get_reg(&state, SIF_LEGACY_REG_SMFLAG) == 0u);
 
     for (uint32_t i = 0; i < 64u; ++i) ee[0x00100000u + i] = (uint8_t)(i ^ 0xA5u);
     SIFDmaTransfer transfer = {0x00100000u, 0x00001000u, 64u, 0u};
@@ -89,6 +94,10 @@ int main(void) {
     assert(sif_iop_memory(&state, SIF_IOP_RAM_SIZE - 4u, 8u) == NULL);
     assert(sif_iop_memory(&state, 0u, 0u) != NULL);
     assert(sif_iop_memory(&state, 0x1C001000u, 64u) == sif_iop_memory(&state, 0x1000u, 64u));
+    assert(sif_iop_memory(&state, 0x00201000u, 64u) == sif_iop_memory(&state, 0x1000u, 64u));
+    assert(sif_iop_memory(&state, 0x1C201000u, 64u) == sif_iop_memory(&state, 0x1000u, 64u));
+    assert(sif_iop_memory(&state, 0x1C401000u, 64u) == sif_iop_memory(&state, 0x1000u, 64u));
+    assert(sif_iop_memory(&state, 0x1C601000u, 64u) == sif_iop_memory(&state, 0x1000u, 64u));
     assert(sif_dma_status(&state, 0u) < 0);
     sif_set_dchain(&state, 1);
     assert(state.dchain_enabled == 1u);

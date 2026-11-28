@@ -17,9 +17,14 @@ static int sif_ee_physical(uint32_t address, size_t ee_ram_size,
 }
 
 static int sif_iop_physical(uint32_t address, size_t bytes, size_t *physical) {
-    const uint64_t offset = address >= 0x1C000000u && address < 0x1C200000u
-        ? (uint64_t)address - 0x1C000000u
-        : (uint64_t)(address & 0x1FFFFFFFu);
+    uint64_t offset;
+    if (address >= 0x1C000000u && address < 0x1C800000u) {
+        offset = ((uint64_t)address - 0x1C000000u) & (SIF_IOP_RAM_SIZE - 1u);
+    } else {
+        const uint32_t bus_address = address & 0x1FFFFFFFu;
+        if (bus_address >= 0x00800000u) return 0;
+        offset = (uint64_t)(bus_address & (SIF_IOP_RAM_SIZE - 1u));
+    }
     if (offset > SIF_IOP_RAM_SIZE ||
         (uint64_t)bytes > (uint64_t)SIF_IOP_RAM_SIZE - offset)
         return 0;
@@ -60,6 +65,8 @@ SIFResult sif_write_ee_reg(SIFState *state, uint32_t address, uint32_t value) {
     if (index == 3) state->regs[index] &= ~value; /* SMFLAG: write-one-to-clear */
     else if (index == 2) state->regs[index] |= value; /* MSFLAG: EE sets IOP flags */
     else state->regs[index] = value;
+    if (index == 2) state->legacy_regs[SIF_LEGACY_REG_MSFLAG] = state->regs[index];
+    if (index == 3) state->legacy_regs[SIF_LEGACY_REG_SMFLAG] = state->regs[index];
     return SIF_OK;
 }
 
@@ -78,6 +85,8 @@ SIFResult sif_write_iop_reg(SIFState *state, uint32_t address, uint32_t value) {
     if (index == 2) state->regs[index] &= ~value; /* MSFLAG: IOP acknowledges EE flags */
     else if (index == 3) state->regs[index] |= value; /* SMFLAG: IOP sets EE flags */
     else state->regs[index] = value;
+    if (index == 2) state->legacy_regs[SIF_LEGACY_REG_MSFLAG] = state->regs[index];
+    if (index == 3) state->legacy_regs[SIF_LEGACY_REG_SMFLAG] = state->regs[index];
     return SIF_OK;
 }
 
@@ -89,6 +98,8 @@ SIFResult sif_set_reg(SIFState *state, uint32_t reg, uint32_t value) {
     }
     if (reg >= SIF_LEGACY_REG_MAINADDR && reg <= SIF_LEGACY_REG_SMFLAG) {
         state->legacy_regs[reg] = value;
+        if (reg == SIF_LEGACY_REG_MSFLAG) state->regs[2] = value;
+        else if (reg == SIF_LEGACY_REG_SMFLAG) state->regs[3] = value;
         return SIF_OK;
     }
     return SIF_ERR_ARGUMENT;
