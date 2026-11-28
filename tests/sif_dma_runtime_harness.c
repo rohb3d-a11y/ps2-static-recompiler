@@ -81,6 +81,6 @@ int main(void) {
     if (!iop_read(d9 + 0x08u, &reg) || (reg & (1u << 24))) return 9;
     if (hw_read(ee_sif0, 4) & 0x100u) return 10;
 
-    puts("Runtime EE<->IOP SIF0/SIF1 DMA payload and completion: PASS");
+    puts("Runtime EE<->IOP SIF0/SIF1 linear FIFO harness: PASS");
     return 0;
 }
