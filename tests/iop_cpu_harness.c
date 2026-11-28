@@ -266,6 +266,25 @@ static void test_signed_overflow_exception(void) {
     assert(cpu.cp0[14] == 0x2008u);
 }
 
+static void test_sif_control_register_fixed_bits(void) {
+    SIFState sif;
+    sif_init(&sif);
+    const uint32_t ee_ctrl = SIF_EE_REG_BASE + SIF_REG_CTRL;
+    const uint32_t iop_ctrl = SIF_IOP_REG_BASE + SIF_REG_CTRL;
+    const uint32_t known_mask = 0xF0000102u;
+
+    assert(sif_read_iop_reg(&sif, iop_ctrl) == 0xF0000002u);
+    assert(sif_read_ee_reg(&sif, ee_ctrl) == 0xF0000102u);
+
+    assert(sif_write_iop_reg(&sif, iop_ctrl, 0x12345678u) == SIF_OK);
+    assert((sif_read_iop_reg(&sif, iop_ctrl) & known_mask) == 0xF0000002u);
+    assert((sif_read_ee_reg(&sif, ee_ctrl) & known_mask) == 0xF0000102u);
+
+    assert(sif_write_ee_reg(&sif, ee_ctrl, 0x87654321u) == SIF_OK);
+    assert((sif_read_iop_reg(&sif, iop_ctrl) & known_mask) == 0xF0000002u);
+    assert((sif_read_ee_reg(&sif, ee_ctrl) & known_mask) == 0xF0000102u);
+}
+
 static void test_iop_cpu_sif_mailbox(void) {
     SIFState sif;
     IOPCPU cpu;
@@ -352,6 +371,7 @@ int main(void) {
     test_bios_reset_vector_alias();
     test_exception_in_delay_slot();
     test_signed_overflow_exception();
+    test_sif_control_register_fixed_bits();
     test_iop_cpu_sif_mailbox();
     test_iop_interrupt_delivery_and_timer_compare();
     puts("IOP R3000A + SIF integration tests: PASS");
