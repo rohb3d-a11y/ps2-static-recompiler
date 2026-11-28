@@ -3455,15 +3455,21 @@ static void ps2_iop_dump_pc_state(const char* phase) {
     const u32 bus_pc = g_iop_cpu.pc & 0x1FFFFFFFu;
     if (bus_pc >= 0x00800000u) return;
     const u32 pc_offset = bus_pc & (SIF_IOP_RAM_SIZE - 1u);
-    const u32 start = (pc_offset >= 0x20u ? pc_offset - 0x20u : 0u) & ~3u;
-    const u32 end = (start + 0x60u < SIF_IOP_RAM_SIZE) ? start + 0x60u : SIF_IOP_RAM_SIZE;
+    /* Early reset/exception failures need the complete bootstrap prologue,
+       not only the few words surrounding the current vector PC. */
+    const int early_boot = pc_offset < 0x1000u;
+    const u32 start = early_boot ? 0u :
+        ((pc_offset >= 0x20u ? pc_offset - 0x20u : 0u) & ~3u);
+    const u32 end = early_boot
+        ? (0x140u < SIF_IOP_RAM_SIZE ? 0x140u : SIF_IOP_RAM_SIZE)
+        : ((start + 0x60u < SIF_IOP_RAM_SIZE) ? start + 0x60u : SIF_IOP_RAM_SIZE);
     u32 wait_count = 0u, wait_flag = 0u;
     memcpy(&wait_count, g_sif.iop_ram + 0x58u, sizeof(wait_count));
     memcpy(&wait_flag, g_sif.iop_ram + 0x1CC0u, sizeof(wait_flag));
     fprintf(stderr,
         "[iop:pc-state] phase=%s pc=%08X next=%08X sp=%08X fp=%08X ra=%08X v0=%08X a0=%08X a1=%08X "
         "SMFLAG=%08X MSFLAG=%08X wait58=%08X flag1CC0=%08X sif-reads=%u sif-writes=%u "
-        "status=%08X cause=%08X istat=%08X imask=%08X ictrl=%08X\\n",
+        "status=%08X cause=%08X istat=%08X imask=%08X ictrl=%08X\n",
         phase ? phase : "run", g_iop_cpu.pc, g_iop_cpu.next_pc,
         g_iop_cpu.r[29], g_iop_cpu.r[30], g_iop_cpu.r[31],
         g_iop_cpu.r[2], g_iop_cpu.r[4], g_iop_cpu.r[5],
@@ -3473,30 +3479,30 @@ static void ps2_iop_dump_pc_state(const char* phase) {
         g_iop_cpu.cp0[12], g_iop_cpu.cp0[13], g_iop_cpu.i_stat,
         g_iop_cpu.i_mask, g_iop_cpu.i_ctrl);
     for (u32 timer = 0u; timer < 6u; ++timer) {
-        fprintf(stderr, "[iop:timer] t%u count=%08X mode=%08X target=%08X\\n",
+        fprintf(stderr, "[iop:timer] t%u count=%08X mode=%08X target=%08X\n",
             timer, g_iop_cpu.timer_count[timer], g_iop_cpu.timer_mode[timer],
             g_iop_cpu.timer_target[timer]);
     }
     for (u32 offset = start; offset < end; offset += 4u) {
         u32 word = 0u;
         memcpy(&word, g_sif.iop_ram + offset, sizeof(word));
-        fprintf(stderr, "[iop:code] %08X: %08X\\n", offset, word);
+        fprintf(stderr, "[iop:code] %08X: %08X\n", offset, word);
     }
     /* The BIOS's early SIF bring-up helper is called from the 0x124 wait loop. */
     for (u32 offset = 0x600u; offset < 0x680u; offset += 4u) {
         u32 word = 0u;
         memcpy(&word, g_sif.iop_ram + offset, sizeof(word));
-        fprintf(stderr, "[iop:boot-helper] %08X: %08X\\n", offset, word);
+        fprintf(stderr, "[iop:boot-helper] %08X: %08X\n", offset, word);
     }
     const u32 ra = g_iop_cpu.r[31];
     if (ra >= 0xBFC00000u && (u64)(ra - 0xBFC00000u) + 0x40u <= g_iop_bios_size) {
         const u32 rom_start = (ra - 0xBFC00000u) >= 0x20u
             ? (ra - 0xBFC00000u) - 0x20u : 0u;
-        fprintf(stderr, "[iop:rom] RA=%08X offset=%08X\\n", ra, rom_start);
+        fprintf(stderr, "[iop:rom] RA=%08X offset=%08X\n", ra, rom_start);
         for (u32 offset = rom_start; offset < rom_start + 0x60u && offset + 4u <= g_iop_bios_size; offset += 4u) {
             u32 word = 0u;
             memcpy(&word, g_iop_bios + offset, sizeof(word));
-            fprintf(stderr, "[iop:rom-code] %08X: %08X\\n", 0xBFC00000u + offset, word);
+            fprintf(stderr, "[iop:rom-code] %08X: %08X\n", 0xBFC00000u + offset, word);
         }
     }
 }
