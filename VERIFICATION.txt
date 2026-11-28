@@ -98,3 +98,8 @@ Follow-up — retail bootstrap after FindAddress:
 Follow-up — OSD patch table:
 - Retail disassembly shows GetEntryAddress scans six {syscall_number, handler} pairs at 0x80076710; this differs from the main kernel table at 0x80011F80.
 - The HLE path now reproduces that exact lookup and prevents uncompiled OSD stub pointers from shadowing implemented kernel services.
+
+
+IOP BIOS follow-up:
+- The real BIOS pre-EE trace showed a data-bus exception on store to 0xFFFE0140. This is now handled by the IOP KSEG2 hardware shadow; the targeted CPU test exercises the exact store/load path.
+- SIF SMFLAG readiness remains to be verified in the next retail boot trace.

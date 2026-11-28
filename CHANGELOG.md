@@ -197,3 +197,9 @@
 - Corrected GetEntryAddress to search the six-entry OSD patch table copied to EE address 0x80076710, matching the retail MIPS routine at source address 0x00438F10.
 - HLE syscall implementations now take precedence over guest-registered OSD stub pointers for Copy/GetEntryAddress, OSD config, SIF, and DMAC operations.
 - Added regression coverage for copied OSD table lookup, negative syscall IDs, and HLE dispatch when the guest table contains copied stub addresses.
+
+
+## v16.28-dev — IOP BIOS KSEG2 register window
+
+- Added a read/write shadow for the IOP's 0xFFFE0000–0xFFFE0FFF KSEG2 hardware/cache-control window.
+- The retail BIOS previously raised a DBE at 0xFFFE0140 during pre-EE initialization; the new IOP CPU regression test covers that exact address and verifies readback.

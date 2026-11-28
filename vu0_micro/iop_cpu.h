@@ -46,8 +46,9 @@ typedef struct {
     uint8_t delay_slot;
     uint8_t halted;
     uint8_t reserved[2];
-    /* Read/write shadow for IOP MMIO registers not yet modeled individually. */
+    /* Read/write shadows for unmodeled IOP hardware and cache-control windows. */
     uint8_t io_shadow[0x2000];
+    uint8_t sys_shadow[0x1000];
 
     uint8_t *ram;
     size_t ram_size;

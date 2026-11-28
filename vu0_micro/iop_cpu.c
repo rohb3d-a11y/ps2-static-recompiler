@@ -102,6 +102,12 @@ static int iop_timer_location(uint32_t address, unsigned *timer, unsigned *reg) 
 static int iop_internal_read(IOPCPU *cpu, uint32_t address,
                              unsigned width, uint32_t *value) {
     uint32_t base = address & ~3u;
+    if (base >= 0xFFFE0000u && base < 0xFFFE1000u) {
+        uint32_t reg = 0u;
+        memcpy(&reg, cpu->sys_shadow + (base - 0xFFFE0000u), sizeof(reg));
+        *value = lane_read(reg, address, width);
+        return 1;
+    }
     if (base == IOP_I_STAT || base == IOP_I_MASK || base == IOP_I_CTRL) {
         uint32_t reg = base == IOP_I_STAT ? cpu->i_stat :
                        base == IOP_I_MASK ? cpu->i_mask : cpu->i_ctrl;
@@ -130,6 +136,15 @@ static int iop_internal_write(IOPCPU *cpu, uint32_t address,
     unsigned shift = (address & 3u) * 8u;
     uint32_t lane = (value & width_mask(width)) << shift;
 
+    if (base >= 0xFFFE0000u && base < 0xFFFE1000u) {
+        uint32_t old = 0u;
+        uint32_t merged = 0u;
+        size_t offset = (size_t)(base - 0xFFFE0000u);
+        memcpy(&old, cpu->sys_shadow + offset, sizeof(old));
+        merged = lane_write(old, address, width, value);
+        memcpy(cpu->sys_shadow + offset, &merged, sizeof(merged));
+        return 1;
+    }
     if (base == IOP_I_STAT) {
         uint32_t mask = width_mask(width) << shift;
         cpu->i_stat &= ~(mask & ~lane); /* 0 acknowledges; 1 leaves unchanged. */
@@ -452,6 +467,7 @@ void iop_cpu_reset(IOPCPU *cpu) {
     memset(cpu->timer_mode, 0, sizeof(cpu->timer_mode));
     memset(cpu->timer_target, 0, sizeof(cpu->timer_target));
     memset(cpu->io_shadow, 0, sizeof(cpu->io_shadow));
+    memset(cpu->sys_shadow, 0, sizeof(cpu->sys_shadow));
     /* PRId: R3000-compatible processor family identifier. */
     cpu->cp0[15] = 0x00000010u;
 }
