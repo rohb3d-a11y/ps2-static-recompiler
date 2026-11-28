@@ -32,6 +32,12 @@ Therefore:
 - The old explanation that this loop was waiting on a SIF handoff flag was incorrect.
 - The absence of SIF DMA activity in the earlier snapshot is an observation about that snapshot only. It does not establish that SIF is the cause of the current IOPBOOT scan state.
 
+## BIOS payload facts established from the raw dump
+
+The SCPH-77001 ROMDIR dump identifies `IOPBTCONF` at ROM offset `0x1EC90`, size `0xEA` (234 bytes), and `IOPBTCON2` at `0x1ED80`, size `0xC3` (195 bytes). The complete `IOPBTCONF` payload is a newline-delimited list beginning with `@800`, followed by 29 module names. It has 30 LF bytes, no CR bytes, and **no NUL terminator**; the final byte is LF. `IOPBTCON2` also has no NUL terminator.
+
+This rules out a required final-NUL condition for this BIOS. The parser must stop at the actual end pointer/size, while preserving the final LF byte. The new synthetic fixture mirrors the exact 234-byte `IOPBTCONF` payload and verifies byte-exact ROM-to-RAM comparison without a NUL. Separate fixtures retain CR/LF, embedded-NUL, and final-NUL edge cases for robustness.
+
 ## What remains to be proven
 
 The immediate question is whether the guest-visible text pointer, end boundary, and bytes in IOP RAM agree with the actual `IOPBTCONF` payload extracted from this BIOS.
