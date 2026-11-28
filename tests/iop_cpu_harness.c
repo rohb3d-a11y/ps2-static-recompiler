@@ -101,6 +101,79 @@ static void test_r3000a_load_delay(void) {
     assert(cpu.r[12] == 7u);
 }
 
+typedef struct {
+    unsigned count;
+    uint32_t pc[4];
+    uint32_t virtual_address[4];
+    uint32_t physical_address[4];
+    uint32_t value[4];
+    uint32_t pointer[4];
+    uint32_t end[4];
+    unsigned width[4];
+} IOPReadTraceCapture;
+
+static void capture_iop_read(void *opaque, uint32_t pc,
+                             uint32_t virtual_address,
+                             uint32_t physical_address, unsigned width,
+                             uint32_t value, const uint32_t *gpr) {
+    IOPReadTraceCapture *capture = (IOPReadTraceCapture *)opaque;
+    unsigned index = capture->count;
+    assert(index < 4u);
+    capture->pc[index] = pc;
+    capture->virtual_address[index] = virtual_address;
+    capture->physical_address[index] = physical_address;
+    capture->width[index] = width;
+    capture->value[index] = value;
+    capture->pointer[index] = gpr[8];
+    capture->end[index] = gpr[10];
+    ++capture->count;
+}
+
+static void test_bounded_iop_guest_data_read_trace(void) {
+    uint8_t ram[IOP_RAM_DEFAULT_SIZE] = {0};
+    IOPCPU cpu;
+    IOPReadTraceCapture capture = {0};
+    const uint32_t program[] = {
+        0x3C088000u, /* lui t0,0x8000: pointer in KSEG0 */
+        0x35080100u, /* ori t0,t0,0x0100 */
+        0x3C0A8000u, /* lui t2,0x8000: exclusive end pointer */
+        0x354A0104u, /* ori t2,t2,0x0104 */
+        0x91090000u, /* lbu t1,0(t0) */
+        0x25080001u, /* addiu t0,t0,1: load-delay slot */
+        0x91090000u, /* lbu t1,0(t0) */
+        0x25080001u, /* addiu t0,t0,1 */
+        0x00000000u  /* retire final load */
+    };
+    memcpy(ram + 0x1000u, program, sizeof(program));
+    ram[0x100u] = 0x41u;
+    ram[0x101u] = 0x42u;
+    iop_cpu_init(&cpu, ram, sizeof(ram), NULL, 0u, NULL);
+    iop_cpu_set_memory_read_trace(&cpu, capture_iop_read, &capture,
+                                  0x100u, 0x104u, 2u);
+    iop_cpu_set_pc(&cpu, 0x1000u);
+    IOPRunResult run = iop_cpu_run(&cpu, 9u);
+    assert(run.result == IOP_STEP_OK && run.executed == 9u);
+    assert(capture.count == 2u);
+    assert(capture.pc[0] == 0x1010u && capture.pc[1] == 0x1018u);
+    assert(capture.virtual_address[0] == 0x80000100u);
+    assert(capture.virtual_address[1] == 0x80000101u);
+    assert(capture.physical_address[0] == 0x100u);
+    assert(capture.physical_address[1] == 0x101u);
+    assert(capture.width[0] == 1u && capture.width[1] == 1u);
+    assert(capture.value[0] == 0x41u && capture.value[1] == 0x42u);
+    assert(capture.pointer[0] == 0x80000100u);
+    assert(capture.pointer[1] == 0x80000101u);
+    assert(capture.end[0] == 0x80000104u && capture.end[1] == 0x80000104u);
+
+    /* The event budget is strict: a third in-range read is not emitted. */
+    put32(ram, 0x1024u, 0x91090000u);
+    put32(ram, 0x1028u, 0x00000000u);
+    cpu.r[8] = 0x80000102u;
+    iop_cpu_set_pc(&cpu, 0x1024u);
+    assert(iop_cpu_step(&cpu) == IOP_STEP_OK);
+    assert(capture.count == 2u);
+}
+
 static void test_unmodeled_iop_mmio_shadow(void) {
     uint8_t ram[IOP_RAM_DEFAULT_SIZE] = {0};
     IOPCPU cpu;
@@ -535,6 +608,7 @@ static void test_iop_interrupt_delivery_and_timer_compare(void) {
 int main(void) {
     test_arithmetic_memory_and_delay_slots();
     test_r3000a_load_delay();
+    test_bounded_iop_guest_data_read_trace();
     test_unmodeled_iop_mmio_shadow();
     test_iop_scratchpad_mapping();
     test_iop_kseg1_internal_irq_register();
