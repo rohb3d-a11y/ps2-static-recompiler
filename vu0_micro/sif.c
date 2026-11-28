@@ -38,6 +38,15 @@ void sif_init(SIFState *state) {
     state->next_dma_id = 1u;
 }
 
+static uint32_t sif_ctrl_read(const SIFState *state, int iop_side) {
+    /* Documented SIF_CTRL fixed bits: bit 1 is set, bits 28-31 read as F,
+       and bit 8 is set on EE but clear on IOP. Other bits remain stateful. */
+    uint32_t value = state->regs[4] & 0x0FFFFEFDu;
+    value |= 0xF0000002u;
+    if (!iop_side) value |= 0x00000100u;
+    return value;
+}
+
 static int sif_reg_index(uint32_t offset) {
     switch (offset) {
     case SIF_REG_MSCOM: return 0;
@@ -54,7 +63,9 @@ uint32_t sif_read_ee_reg(const SIFState *state, uint32_t address) {
     if (!state || address < SIF_EE_REG_BASE || address > SIF_EE_REG_BASE + SIF_REG_BD6)
         return 0u;
     int index = sif_reg_index(address - SIF_EE_REG_BASE);
-    return index < 0 ? 0u : state->regs[index];
+    if (index < 0) return 0u;
+    if (index == 4) return sif_ctrl_read(state, 0);
+    return state->regs[index];
 }
 
 SIFResult sif_write_ee_reg(SIFState *state, uint32_t address, uint32_t value) {
@@ -74,7 +85,9 @@ uint32_t sif_read_iop_reg(const SIFState *state, uint32_t address) {
     if (!state || address < SIF_IOP_REG_BASE || address > SIF_IOP_REG_BASE + SIF_REG_BD6)
         return 0u;
     int index = sif_reg_index(address - SIF_IOP_REG_BASE);
-    return index < 0 ? 0u : state->regs[index];
+    if (index < 0) return 0u;
+    if (index == 4) return sif_ctrl_read(state, 1);
+    return state->regs[index];
 }
 
 SIFResult sif_write_iop_reg(SIFState *state, uint32_t address, uint32_t value) {
