@@ -151,7 +151,7 @@ def main() -> int:
             manager_hits += 1
             candidate = 0x1500 + found
             print(f"{name:12s} payload+0x{found:X} ROM=0x{offset + found:X} "
-                  f"candidate-LOADCORE-address=0x{candidate:08X}")
+                  f"candidate-if-load-base-0x1500=0x{candidate:08X}")
             print(f"  bytes: {payload[found:found + 0x40].hex(' ')}")
             search_at = found + 1
     if manager_hits == 0:
