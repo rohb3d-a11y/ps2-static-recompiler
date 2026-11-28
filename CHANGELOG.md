@@ -1,3 +1,10 @@
+## v16.33-dev — trace IOP SIF readiness handshake
+
+- Added bounded IOP-side SIF register read/write tracing, including the executing IOP PC and live SMFLAG/MSFLAG values.
+- Added snapshots of the BIOS wait-loop variables at IOP RAM offsets 0x58 and 0x1CC0, plus the helper code around 0x600.
+- Added the retail EE SifGetReg polling site at 0x00113274 to the disassembly report.
+- This is diagnostic instrumentation only; it does not fabricate SIF readiness bits.
+
 ## v16.21-dev — VU0 ILWR/ISWR
 - Added ILWR/ISWR SPECIAL-format decoding and selected-lane word transfers at the base VI quadword address.
 - Loads preserve VF0 immutability; loads and stores validate each selected 32-bit access against the 4 KiB VU0 data memory.

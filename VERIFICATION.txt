@@ -123,3 +123,9 @@ EE/IOP scheduler correction:
 Scheduler performance:
 - Interleaved IOP batches contain eight IOP instructions per 64 EE instructions. DMA service is performed once per batch; standalone pre/post phases still service every instruction.
 - The runtime emits one confirmation line when the concurrent scheduler first activates.
+
+
+SIF readiness investigation (2026-11-28):
+- The retail EE trace passes the two initial FindAddress lookups and then repeatedly invokes SifGetReg(4), polling SMFLAG; the observed value remains zero.
+- With the IOP BIOS loaded, the IOP executes without exceptions but remains in an early BIOS wait loop around IOP PC 0x00000124. The previous probe showed the loop's state word at IOP RAM offset 0x58 and a flag at 0x1CC0.
+- Added bounded SIF MMIO tracing and a dump of the BIOS helper around 0x600 to identify which IOP-side event is missing. No SMFLAG value is synthesized.

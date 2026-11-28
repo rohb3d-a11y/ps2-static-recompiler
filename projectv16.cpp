@@ -1746,6 +1746,7 @@ static size_t g_iop_bios_size = 0u;
 int g_iop_initialized = 0;
 static int g_iop_trace = 0;
 static u32 g_iop_scheduler_accumulator = 0u;
+static u32 g_iop_sif_trace_reads = 0u, g_iop_sif_trace_writes = 0u;
 static int g_iop_scheduler_logged = 0;
 static IOPIrxRegistry g_iop_exports;
 static IOPElfImage g_iop_modules[IOP_IRX_MAX_MODULES];
@@ -3196,6 +3197,19 @@ static void ps2_iop_dma_raise_irq(void* opaque, u32 source_mask) {
     iop_cpu_set_irq(&g_iop_cpu, source_mask);
 }
 
+static void ps2_iop_trace_sif_access(int is_write, u32 address, u32 reg_offset, u32 value) {
+    if (!g_iop_trace) return;
+    u32* count = is_write ? &g_iop_sif_trace_writes : &g_iop_sif_trace_reads;
+    ++*count;
+    if (*count <= 32u || (*count % 4096u) == 0u) {
+        fprintf(stderr,
+            "[iop:sif-%s] #%u pc=%08X addr=%08X reg=%02X value=%08X SMFLAG=%08X MSFLAG=%08X\\n",
+            is_write ? "write" : "read", *count, g_iop_cpu.pc, address, reg_offset, value,
+            sif_get_reg(&g_sif, SIF_LEGACY_REG_SMFLAG),
+            sif_get_reg(&g_sif, SIF_LEGACY_REG_MSFLAG));
+    }
+}
+
 static int ps2_iop_bus_read(void* opaque, u32 address, unsigned width, u32* value) {
     (void)opaque;
     if (!value) return 0;
@@ -3204,6 +3218,7 @@ static int ps2_iop_bus_read(void* opaque, u32 address, unsigned width, u32* valu
         u32 base = SIF_IOP_REG_BASE + ((physical - SIF_IOP_REG_BASE) & ~3u);
         u32 reg = sif_read_iop_reg(&g_sif, base);
         *value = (u32)mmio_read32_part(base, physical, (int)width, reg);
+        ps2_iop_trace_sif_access(0, address, base - SIF_IOP_REG_BASE, *value);
         return 1;
     }
     if (iop_dma_read_register(&g_iop_dma, physical, width, value)) return 1;
@@ -3220,7 +3235,9 @@ static int ps2_iop_bus_write(void* opaque, u32 address, unsigned width, u32 valu
         u32 written = (offset == SIF_REG_MSFLAG || offset == SIF_REG_SMFLAG)
             ? mmio_lane_value(physical, (int)width, value)
             : mmio_merge32_part(base, physical, (int)width, oldv, value);
-        return sif_write_iop_reg(&g_sif, base, written) == SIF_OK;
+        const int ok = sif_write_iop_reg(&g_sif, base, written) == SIF_OK;
+        ps2_iop_trace_sif_access(1, address, offset, written);
+        return ok;
     }
     if (iop_dma_write_register(&g_iop_dma, physical, width, value)) return 1;
     return 0;
@@ -3402,17 +3419,27 @@ static void ps2_iop_dump_pc_state(const char* phase) {
     const u32 pc_offset = bus_pc & (SIF_IOP_RAM_SIZE - 1u);
     const u32 start = (pc_offset >= 0x20u ? pc_offset - 0x20u : 0u) & ~3u;
     const u32 end = (start + 0x60u < SIF_IOP_RAM_SIZE) ? start + 0x60u : SIF_IOP_RAM_SIZE;
+    u32 wait_count = 0u, wait_flag = 0u;
+    memcpy(&wait_count, g_sif.iop_ram + 0x58u, sizeof(wait_count));
+    memcpy(&wait_flag, g_sif.iop_ram + 0x1CC0u, sizeof(wait_flag));
     fprintf(stderr,
-        "[iop:pc-state] phase=%s pc=%08X next=%08X sp=%08X fp=%08X ra=%08X v0=%08X a0=%08X a1=%08X SMFLAG=%08X MSFLAG=%08X\\n",
+        "[iop:pc-state] phase=%s pc=%08X next=%08X sp=%08X fp=%08X ra=%08X v0=%08X a0=%08X a1=%08X SMFLAG=%08X MSFLAG=%08X wait58=%08X flag1CC0=%08X sif-reads=%u sif-writes=%u\\n",
         phase ? phase : "run", g_iop_cpu.pc, g_iop_cpu.next_pc,
         g_iop_cpu.r[29], g_iop_cpu.r[30], g_iop_cpu.r[31],
         g_iop_cpu.r[2], g_iop_cpu.r[4], g_iop_cpu.r[5],
         sif_get_reg(&g_sif, SIF_LEGACY_REG_SMFLAG),
-        sif_get_reg(&g_sif, SIF_LEGACY_REG_MSFLAG));
+        sif_get_reg(&g_sif, SIF_LEGACY_REG_MSFLAG),
+        wait_count, wait_flag, g_iop_sif_trace_reads, g_iop_sif_trace_writes);
     for (u32 offset = start; offset < end; offset += 4u) {
         u32 word = 0u;
         memcpy(&word, g_sif.iop_ram + offset, sizeof(word));
         fprintf(stderr, "[iop:code] %08X: %08X\\n", offset, word);
+    }
+    /* The BIOS's early SIF bring-up helper is called from the 0x124 wait loop. */
+    for (u32 offset = 0x600u; offset < 0x680u; offset += 4u) {
+        u32 word = 0u;
+        memcpy(&word, g_sif.iop_ram + offset, sizeof(word));
+        fprintf(stderr, "[iop:boot-helper] %08X: %08X\\n", offset, word);
     }
 }
 u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
