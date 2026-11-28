@@ -3778,15 +3778,13 @@ static void ps2_iop_dump_pc_state(const char* phase) {
         phase ? phase : "run", g_iop_cpu.pc, g_iop_cpu.next_pc,
         g_iop_cpu.r[29], g_iop_cpu.r[30], g_iop_cpu.r[31],
         g_iop_cpu.r[2], g_iop_cpu.r[4], g_iop_cpu.r[5],
+        sif_get_reg(&g_sif, SIF_LEGACY_REG_SMFLAG),
+        sif_get_reg(&g_sif, SIF_LEGACY_REG_MSFLAG),
+        wait_count, wait_flag, g_iop_sif_trace_reads, g_iop_sif_trace_writes,
         g_iop_cpu.r[3], g_iop_cpu.r[6],
         g_iop_cpu.r[8], g_iop_cpu.r[9], g_iop_cpu.r[10], g_iop_cpu.r[11],
         g_iop_cpu.r[16], g_iop_cpu.r[17], g_iop_cpu.r[18], g_iop_cpu.r[19],
         g_iop_cpu.r[20], g_iop_cpu.r[21], g_iop_cpu.r[24], g_iop_cpu.r[25],
-        g_iop_cpu.cp0[12], g_iop_cpu.cp0[13], g_iop_cpu.i_stat,
-        g_iop_cpu.i_mask, g_iop_cpu.i_ctrl);
-    sif_get_reg(&g_sif, SIF_LEGACY_REG_SMFLAG),
-        sif_get_reg(&g_sif, SIF_LEGACY_REG_MSFLAG),
-        wait_count, wait_flag, g_iop_sif_trace_reads, g_iop_sif_trace_writes,
         g_iop_cpu.cp0[12], g_iop_cpu.cp0[13], g_iop_cpu.i_stat,
         g_iop_cpu.i_mask, g_iop_cpu.i_ctrl);
     {
