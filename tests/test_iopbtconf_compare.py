@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Regression tests for byte-exact IOPBTCONF ROM-to-RAM inspection."""
+"""Regression tests for byte-exact IOPBTCONF ROM-to-RAM inspection.
+
+Included in tests/run_tests.py so BIOS payload bounds and newline semantics stay covered.
+"""
 from __future__ import annotations
 
 import pathlib
