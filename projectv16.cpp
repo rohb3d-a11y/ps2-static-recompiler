@@ -3525,8 +3525,32 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
     if (!g_iop_initialized || instruction_budget == 0u) return 0u;
     while (executed < instruction_budget) {
         u32 pc = g_iop_cpu.pc;
+        u32 pre_regs[32];
+        if (g_iop_trace) memcpy(pre_regs, g_iop_cpu.r, sizeof(pre_regs));
         IOPStepResult result = iop_cpu_step(&g_iop_cpu);
         ++executed;
+        if (g_iop_trace) {
+            const u32 ins = g_iop_cpu.last_instruction;
+            const unsigned op = ins >> 26;
+            if (op == 0x28u || op == 0x29u || op == 0x2Bu ||
+                op == 0x2Au || op == 0x2Eu) {
+                const unsigned rs = (ins >> 21) & 31u;
+                const unsigned rt = (ins >> 16) & 31u;
+                const u32 ea = pre_regs[rs] + (u32)(int32_t)(int16_t)(ins & 0xFFFFu);
+                const u32 physical = ea & 0x1FFFFFFFu;
+                const u32 ram_offset = physical < 0x00800000u
+                    ? physical & (SIF_IOP_RAM_SIZE - 1u) : 0xFFFFFFFFu;
+                if (ram_offset == 0x58u || ram_offset == 0x1CC0u) {
+                    u32 observed = 0u;
+                    memcpy(&observed, g_sif.iop_ram + ram_offset, sizeof(observed));
+                    fprintf(stderr,
+                        "[iop:watched-store] pc=%08X ins=%08X ea=%08X phys=%08X offset=%08X "
+                        "base=%08X rt=%u value=%08X memory=%08X\n",
+                        pc, ins, ea, physical, ram_offset, pre_regs[rs], rt,
+                        pre_regs[rt], observed);
+                }
+            }
+        }
         if (g_iop_trace && pc >= 0x00000100u && pc < 0x00000200u &&
             g_iop_boot_loop_trace < 128u) {
             u32 mem58 = 0u, flag1cc0 = 0u;
