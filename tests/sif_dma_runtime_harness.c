@@ -70,7 +70,7 @@ int main(void) {
     if ((uint32_t)hw_read(0x1000E010u, 4) & (1u << 6)) return 12;
     if (!iop_read(d10 + 0x08u, &reg) || (reg & (1u << 24))) return 5;
     if (!iop_read(dicr2, &reg) || (reg & (1u << 27)) == 0u) return 18;
-    iop_write(dicr2, 1u << 27);
+    iop_write(dicr2, (1u << 27) | (1u << 18) | (1u << 19));
     if (!iop_read(dicr2, &reg) || (reg & (1u << 27)) != 0u) return 19;
     if (hw_read(ee_sif1, 4) & 0x100u) return 6;
 
@@ -106,7 +106,7 @@ int main(void) {
                 reg, dicr_value, d9_chcr);
         return 20;
     }
-    iop_write(dicr2, 1u << 26);
+    iop_write(dicr2, (1u << 26) | (1u << 18) | (1u << 19));
     if (!iop_read(dicr2, &reg) || (reg & (1u << 26)) != 0u) return 21;
     if (hw_read(ee_sif0, 4) & 0x100u) return 10;
 
