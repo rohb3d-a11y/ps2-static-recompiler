@@ -361,6 +361,7 @@ static IOPStepResult write_aligned(IOPCPU *cpu, uint32_t address,
         return raise_exception(cpu, IOP_EXC_ADES, current_pc, in_delay_slot, address);
     if (!bus_write(cpu, address, width, value))
         return raise_exception(cpu, IOP_EXC_DBE, current_pc, in_delay_slot, address);
+    trace_data_write(cpu, current_pc, address, width, value);
     return IOP_STEP_OK;
 }
 
@@ -508,6 +509,7 @@ void iop_cpu_reset(IOPCPU *cpu) {
     cpu->instruction_write_reg = 0xFFu;
     cpu->load_delay_reserved = 0u;
     cpu->memory_read_trace_count = 0u;
+    cpu->memory_write_trace_count = 0u;
     cpu->last_instruction = 0u;
     cpu->last_exception = 0u;
     cpu->last_bad_vaddr = 0u;
@@ -552,6 +554,35 @@ static void trace_data_read(IOPCPU *cpu, uint32_t pc, uint32_t address,
     ++cpu->memory_read_trace_count;
     cpu->memory_read_trace(cpu->memory_read_trace_opaque, pc, address,
                            physical, width, value, cpu->r);
+}
+
+void iop_cpu_set_memory_write_trace(IOPCPU *cpu,
+                                     IOPMemoryWriteTrace callback, void *opaque,
+                                     uint32_t physical_start, uint32_t physical_end,
+                                     uint32_t max_events) {
+    if (!cpu) return;
+    cpu->memory_write_trace = callback;
+    cpu->memory_write_trace_opaque = opaque;
+    cpu->memory_write_trace_start = physical_start;
+    cpu->memory_write_trace_end = physical_end;
+    cpu->memory_write_trace_limit = max_events;
+    cpu->memory_write_trace_count = 0u;
+}
+
+static void trace_data_write(IOPCPU *cpu, uint32_t pc, uint32_t address,
+                             unsigned width, uint32_t value) {
+    uint32_t physical = 0u;
+    if (!cpu || !cpu->memory_write_trace ||
+        cpu->memory_write_trace_count >= cpu->memory_write_trace_limit ||
+        !iop_physical(cpu, address, &physical) ||
+        physical < cpu->memory_write_trace_start ||
+        physical >= cpu->memory_write_trace_end ||
+        (uint64_t)physical + width > cpu->memory_write_trace_end)
+        return;
+
+    ++cpu->memory_write_trace_count;
+    cpu->memory_write_trace(cpu->memory_write_trace_opaque, pc, address,
+                            physical, width, value, cpu->r);
 }
 
 void iop_cpu_set_pc(IOPCPU *cpu, uint32_t pc) {
