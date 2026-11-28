@@ -102,7 +102,7 @@ int main(void) {
         uint32_t dicr_value = 0u, d9_chcr = 0u;
         (void)iop_read(dicr, &dicr_value);
         (void)iop_read(d9 + 0x08u, &d9_chcr);
-        fprintf(stderr, "SIF0 DICR2 completion missing: DICR2=%08X DICR=%08X D9_CHCR=%08X\\n",
+        fprintf(stderr, "SIF0 DICR2 completion missing: DICR2=%08X DICR=%08X D9_CHCR=%08X\n",
                 reg, dicr_value, d9_chcr);
         return 20;
     }
