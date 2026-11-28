@@ -221,6 +221,14 @@ static int bus_read(IOPCPU *cpu, uint32_t address, unsigned width, uint32_t *val
     if (iop_internal_read(cpu, address, width, value)) return 1;
     if (!iop_physical(address, &physical)) return 0;
 
+    /* Fallback for unimplemented registers in the IOP hardware window. */
+    if (physical >= 0x1F801000u && physical < 0x1F802000u &&
+        (uint64_t)(physical - 0x1F801000u) + width <= sizeof(cpu->io_shadow)) {
+        *value = 0u;
+        memcpy(value, cpu->io_shadow + (physical - 0x1F801000u), width);
+        return 1;
+    }
+
     if (cpu->ram && (uint64_t)physical + width <= cpu->ram_size) {
         *value = 0;
         memcpy(value, cpu->ram + physical, width);
@@ -241,6 +249,14 @@ static int bus_write(IOPCPU *cpu, uint32_t address, unsigned width, uint32_t val
     if (cpu->bus.write && cpu->bus.write(cpu->bus.opaque, address, width, value)) return 1;
     if (iop_internal_write(cpu, address, width, value)) return 1;
     if (!iop_physical(address, &physical)) return 0;
+
+    /* Keep unimplemented IOP register writes observable on subsequent reads. */
+    if (physical >= 0x1F801000u && physical < 0x1F802000u &&
+        (uint64_t)(physical - 0x1F801000u) + width <= sizeof(cpu->io_shadow)) {
+        memcpy(cpu->io_shadow + (physical - 0x1F801000u), &value, width);
+        return 1;
+    }
+
     if (cpu->ram && (uint64_t)physical + width <= cpu->ram_size) {
         memcpy(cpu->ram + physical, &value, width);
         return 1;
@@ -433,6 +449,7 @@ void iop_cpu_reset(IOPCPU *cpu) {
     memset(cpu->timer_count, 0, sizeof(cpu->timer_count));
     memset(cpu->timer_mode, 0, sizeof(cpu->timer_mode));
     memset(cpu->timer_target, 0, sizeof(cpu->timer_target));
+    memset(cpu->io_shadow, 0, sizeof(cpu->io_shadow));
     /* PRId: R3000-compatible processor family identifier. */
     cpu->cp0[15] = 0x00000010u;
 }

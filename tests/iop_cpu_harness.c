@@ -76,6 +76,26 @@ static void test_arithmetic_memory_and_delay_slots(void) {
     assert(cpu.r[0] == 0u);
 }
 
+static void test_unmodeled_iop_mmio_shadow(void) {
+    uint8_t ram[IOP_RAM_DEFAULT_SIZE] = {0};
+    IOPCPU cpu;
+    const uint32_t program[] = {
+        0x3C08BF80u, /* lui t0,0xBF80: KSEG1 IOP MMIO base */
+        0x8D091450u, /* lw t1,0x1450(t0): unmodeled register reads as zero */
+        0x3C0A1234u, /* lui t2,0x1234 */
+        0x354A5678u, /* ori t2,t2,0x5678 */
+        0xAD0A1450u, /* sw t2,0x1450(t0): shadow register write */
+        0x8D0B1450u  /* lw t3,0x1450(t0): read back shadowed value */
+    };
+    memcpy(ram + 0x1000u, program, sizeof(program));
+    iop_cpu_init(&cpu, ram, sizeof(ram), NULL, 0u, NULL);
+    iop_cpu_set_pc(&cpu, 0x1000u);
+    for (unsigned i = 0; i < sizeof(program) / sizeof(program[0]); ++i)
+        assert(iop_cpu_step(&cpu) == IOP_STEP_OK);
+    assert(cpu.r[9] == 0u);
+    assert(cpu.r[11] == 0x12345678u);
+}
+
 static void test_bios_reset_vector_alias(void) {
     uint8_t ram[IOP_RAM_DEFAULT_SIZE] = {0};
     uint8_t bios[4] = {0};
@@ -202,6 +222,7 @@ static void test_iop_interrupt_delivery_and_timer_compare(void) {
 
 int main(void) {
     test_arithmetic_memory_and_delay_slots();
+    test_unmodeled_iop_mmio_shadow();
     test_bios_reset_vector_alias();
     test_exception_in_delay_slot();
     test_signed_overflow_exception();

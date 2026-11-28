@@ -3011,9 +3011,14 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
                     g_iop_cpu.last_instruction, g_iop_cpu.cp0[14], g_iop_cpu.cp0[13],
                     g_iop_cpu.cp0[12], g_iop_cpu.last_bad_vaddr, g_iop_cpu.pc);
             }
-            if (g_iop_cpu.last_exception >= 4u && g_iop_cpu.last_exception <= 7u)
+            /* Exceptions transfer control to the CPU exception vector. Let the
+               BIOS handler execute; stopping on the first bus/address fault
+               prevents it from recovering from its own hardware probes. */
+            if (exceptions >= 128u) {
+                fprintf(stderr, "[iop] stopping after %u exceptions phase=%s pc=%08X\\n",
+                    exceptions, phase ? phase : "run", g_iop_cpu.pc);
                 break;
-            if (exceptions >= 128u) break;
+            }
             continue;
         }
         fprintf(stderr, "[iop] step failure result=%u phase=%s pc=%08X instr=%08X\\n",

@@ -102,3 +102,9 @@ jobs:
           if [ -f retail-elf-trace.log ]; then
             tail -n 120 retail-elf-trace.log
           fi
+
+      - name: Fail workflow when retail execution does not complete
+        if: steps.retail_probe.outcome == 'failure'
+        run: |
+          echo "Retail execution failed or exceeded its time budget; diagnostics were uploaded above."
+          exit 1
