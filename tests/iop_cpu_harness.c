@@ -85,7 +85,10 @@ static void test_unmodeled_iop_mmio_shadow(void) {
         0x3C0A1234u, /* lui t2,0x1234 */
         0x354A5678u, /* ori t2,t2,0x5678 */
         0xAD0A1450u, /* sw t2,0x1450(t0): shadow register write */
-        0x8D0B1450u  /* lw t3,0x1450(t0): read back shadowed value */
+        0x8D0B1450u, /* lw t3,0x1450(t0): read back shadowed value */
+        0x8D0C2070u, /* lw t4,0x2070(t0): second IOP hardware page */
+        0xAD0A2070u, /* sw t2,0x2070(t0): shadow register write */
+        0x8D0D2070u  /* lw t5,0x2070(t0): read back shadowed value */
     };
     memcpy(ram + 0x1000u, program, sizeof(program));
     iop_cpu_init(&cpu, ram, sizeof(ram), NULL, 0u, NULL);
@@ -94,6 +97,8 @@ static void test_unmodeled_iop_mmio_shadow(void) {
         assert(iop_cpu_step(&cpu) == IOP_STEP_OK);
     assert(cpu.r[9] == 0u);
     assert(cpu.r[11] == 0x12345678u);
+    assert(cpu.r[12] == 0u);
+    assert(cpu.r[13] == 0x12345678u);
 }
 
 static void test_bios_reset_vector_alias(void) {

@@ -222,7 +222,7 @@ static int bus_read(IOPCPU *cpu, uint32_t address, unsigned width, uint32_t *val
     if (!iop_physical(address, &physical)) return 0;
 
     /* Fallback for unimplemented registers in the IOP hardware window. */
-    if (physical >= 0x1F801000u && physical < 0x1F802000u &&
+    if (physical >= 0x1F801000u && physical < 0x1F803000u &&
         (uint64_t)(physical - 0x1F801000u) + width <= sizeof(cpu->io_shadow)) {
         *value = 0u;
         memcpy(value, cpu->io_shadow + (physical - 0x1F801000u), width);
@@ -251,7 +251,7 @@ static int bus_write(IOPCPU *cpu, uint32_t address, unsigned width, uint32_t val
     if (!iop_physical(address, &physical)) return 0;
 
     /* Keep unimplemented IOP register writes observable on subsequent reads. */
-    if (physical >= 0x1F801000u && physical < 0x1F802000u &&
+    if (physical >= 0x1F801000u && physical < 0x1F803000u &&
         (uint64_t)(physical - 0x1F801000u) + width <= sizeof(cpu->io_shadow)) {
         memcpy(cpu->io_shadow + (physical - 0x1F801000u), &value, width);
         return 1;
