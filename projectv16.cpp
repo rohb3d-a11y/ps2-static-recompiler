@@ -3513,9 +3513,9 @@ static u32 ps2_iop_count_boot_modules(const u8* config, u32 size) {
     if (!config) return 0u;
     while (cursor < size) {
         u32 end = cursor;
-        while (end < size && config[end] != '\\n' && config[end] != 0u) ++end;
+        while (end < size && config[end] != '\n' && config[end] != 0u) ++end;
         u32 first = cursor;
-        while (first < end && (config[first] == ' ' || config[first] == '\\t' || config[first] == '\\r'))
+        while (first < end && (config[first] == ' ' || config[first] == '\t' || config[first] == '\r'))
             ++first;
         if (first < end && config[first] >= 'A' && config[first] <= 'Z')
             ++count;
