@@ -2158,7 +2158,9 @@ static void ps2_mem_write32(u32 addr, u32 value) {
         if (dst >= ram_begin && dst + 4u <= ram_begin + PS2_RAM_SIZE) ps2_ram_write_mark((u32)(dst - ram_begin), 4u);
         else {
             const uintptr_t iop_begin = (uintptr_t)g_sif.iop_ram;
+            const uintptr_t spr_begin = (uintptr_t)ps2_spr;
             if (dst >= iop_begin && dst + 4u <= iop_begin + sizeof(g_sif.iop_ram)) ps2_iop_ram_write_mark();
+            else if (dst >= spr_begin && dst + 4u <= spr_begin + PS2_SPR_SIZE) ps2_spr_write_mark();
         }
     }
 }
@@ -3061,6 +3063,11 @@ static void ps2_ee_sif_dma_service(void) {
             const uintptr_t dst = (uintptr_t)destination, ram_begin = (uintptr_t)ps2_ram;
             if (dst >= ram_begin && dst + bytes <= ram_begin + PS2_RAM_SIZE)
                 ps2_ram_write_mark((u32)(dst - ram_begin), bytes);
+            else {
+                const uintptr_t iop_begin = (uintptr_t)g_sif.iop_ram;
+                if (dst >= iop_begin && dst + bytes <= iop_begin + sizeof(g_sif.iop_ram))
+                    ps2_iop_ram_write_mark();
+            }
             g_ee_sif0.madr += bytes;
             g_ee_sif0.qwc -= words;
             iop_dma_service(&g_iop_dma);
