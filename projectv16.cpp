@@ -3517,25 +3517,25 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
                 const u32 status_reg = g_iop_cpu.cp0[12];
                 const int should_trace = g_iop_trace ||
                     ((!interleaved) && (code == 6u || code == 7u) && exceptions <= 8u);
-                const int same = code == last_code && pc == last_pc &&
-                    instruction == last_instruction && bad == last_bad &&
-                    cause == last_cause && status_reg == last_status;
+                const int same = code == g_iop_exc_last_code && pc == g_iop_exc_last_pc &&
+                    instruction == g_iop_exc_last_instruction && bad == g_iop_exc_last_bad &&
+                    cause == g_iop_exc_last_cause && status_reg == g_iop_exc_last_status;
                 if (same) {
-                    ++repeated;
+                    ++g_iop_exc_repeated;
                 } else {
-                    if (repeated != 0u && !interleaved && should_trace) {
+                    if (g_iop_exc_repeated != 0u && !interleaved && should_trace) {
                         fprintf(stderr, "[iop:exception-repeat] phase=%s code=%u pc=%08X instr=%08X badvaddr=%08X repeats=%llu\\n",
-                            phase ? phase : "run", last_code, last_pc,
-                            last_instruction, last_bad, (unsigned long long)repeated);
+                            phase ? phase : "run", g_iop_exc_last_code, g_iop_exc_last_pc,
+                            g_iop_exc_last_instruction, g_iop_exc_last_bad, (unsigned long long)g_iop_exc_repeated);
                     }
-                    repeated = 0u;
-                    last_code = code;
-                    last_pc = pc;
-                    last_instruction = instruction;
-                    last_bad = bad;
-                    last_cause = cause;
-                    last_status = status_reg;
-                    if (should_trace && unique_emitted < 32u) {
+                    g_iop_exc_repeated = 0u;
+                    g_iop_exc_last_code = code;
+                    g_iop_exc_last_pc = pc;
+                    g_iop_exc_last_instruction = instruction;
+                    g_iop_exc_last_bad = bad;
+                    g_iop_exc_last_cause = cause;
+                    g_iop_exc_last_status = status_reg;
+                    if (should_trace && g_iop_exc_unique_emitted < 32u) {
                         const unsigned op = instruction >> 26;
                         const unsigned rs = (instruction >> 21) & 31u;
                         const unsigned rt = (instruction >> 16) & 31u;
@@ -3545,10 +3545,10 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
                             g_iop_cpu.r[rs], g_iop_cpu.r[rt], g_iop_cpu.cp0[14],
                             cause, status_reg, bad, g_iop_cpu.pc,
                             (cause >> 31) & 1u);
-                        ++unique_emitted;
-                    } else if (should_trace && !suppression_reported) {
+                        ++g_iop_exc_unique_emitted;
+                    } else if (should_trace && !g_iop_exc_suppression_reported) {
                         fprintf(stderr, "[iop:exception] further unique exception signatures suppressed (counting continues)\\n");
-                        suppression_reported = 1;
+                        g_iop_exc_suppression_reported = 1;
                     }
                 }
             }
