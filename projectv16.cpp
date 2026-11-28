@@ -3479,7 +3479,7 @@ static void ps2_ee_sif_dma_write(u32 address, u64 value, int size, u32 base) {
         if (g_iop_trace) {
             fprintf(stderr,
                 "[ee:sif-dma-start] channel=%s chcr=%08X madr=%08X qwc=%08X tadr=%08X "
-                "D_CTRL=%08X FIFO(EE-to-IOP=%u IOP-to-EE=%u)\\n",
+                "D_CTRL=%08X FIFO(EE-to-IOP=%u IOP-to-EE=%u)\n",
                 ch == &g_ee_sif1 ? "SIF1" : "SIF0", ch->chcr,
                 ch->madr, ch->qwc, ch->tadr, g_ee_d_ctrl,
                 sif_fifo_available(&g_sif, 0), sif_fifo_available(&g_sif, 1));
