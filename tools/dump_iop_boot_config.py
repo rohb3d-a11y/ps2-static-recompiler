@@ -139,6 +139,24 @@ def main() -> int:
             print(f"{target:10s} offset=0x{offset:08X} size=0x{size:08X} "
                   f"head={data[offset:offset + 8].hex(' ')}")
 
+    print("\nModule_Manager ROM payload search:")
+    manager_hits = 0
+    for name, offset, size, _, _ in entries:
+        payload = data[offset:offset + size]
+        search_at = 0
+        while True:
+            found = payload.find(b"Module_Manager", search_at)
+            if found < 0:
+                break
+            manager_hits += 1
+            candidate = 0x1500 + found
+            print(f"{name:12s} payload+0x{found:X} ROM=0x{offset + found:X} "
+                  f"candidate-LOADCORE-address=0x{candidate:08X}")
+            print(f"  bytes: {payload[found:found + 0x40].hex(' ')}")
+            search_at = found + 1
+    if manager_hits == 0:
+        print("no literal Module_Manager string found in ROMDIR payloads")
+
     runtime_ram = args.runtime_iop_ram.read_bytes() if args.runtime_iop_ram else None
     for target in ("IOPBTCONF", "IOPBTCON2"):
         try:
