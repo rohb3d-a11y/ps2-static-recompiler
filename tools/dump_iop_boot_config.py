@@ -41,7 +41,7 @@ def parse_bios(path: Path) -> tuple[list[tuple[str, int, int, int, int]], bytes]
                 f"exceeds BIOS size 0x{len(data):X}"
             )
         entries.append((name, file_offset, file_size, ext_size, cursor))
-        file_offset += file_size
+        file_offset = (file_offset + file_size + 15) & ~15
         cursor += 16
     else:
         raise ValueError("ROMDIR table has no terminator within 4096 entries")
