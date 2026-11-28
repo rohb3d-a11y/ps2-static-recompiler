@@ -2187,21 +2187,25 @@ static u32 ps2_normalize_kernel_alias(u32 addr) {
 }
 
 static const u8* ps2_find_word_bytes(const u8* data, size_t bytes, u32 target) {
-    /* FindAddress compares the stored 32-bit word exactly. Virtual aliases
-       affect where memory can be scanned, not the value being searched for. */
+    /* FindAddress compares complete stored words, not bytes. The old memchr
+       loop examined every occurrence of the target's low byte (often common
+       in code/data) and could become extremely expensive when the game
+       repeatedly searched large mirrored EE ranges. Scan aligned words
+       directly so each candidate is tested exactly once. */
     if (!data || bytes < 4u) return NULL;
-    const u8 b0 = (u8)(target);
-    const u8* cursor = data;
+
+    const uintptr_t raw = (uintptr_t)data;
+    const uintptr_t aligned = (raw + 3u) & ~(uintptr_t)3u;
+    const size_t skip = (size_t)(aligned - raw);
+    if (skip > bytes || bytes - skip < 4u) return NULL;
+
+    const u8* cursor = (const u8*)aligned;
     const u8* limit = data + bytes - 3u;
     while (cursor < limit) {
-        const u8* hit = (const u8*)memchr(cursor, b0, (size_t)(limit - cursor));
-        if (!hit) return NULL;
-        if ((((size_t)(hit - data)) & 3u) == 0u) {
-            u32 entry;
-            memcpy(&entry, hit, sizeof(entry));
-            if (entry == target) return hit;
-        }
-        cursor = hit + 1;
+        u32 entry;
+        memcpy(&entry, cursor, sizeof(entry));
+        if (entry == target) return cursor;
+        cursor += 4u;
     }
     return NULL;
 }
