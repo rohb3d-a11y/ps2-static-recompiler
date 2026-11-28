@@ -1,3 +1,5 @@
+#include "ps2_runtime.h"
+extern "C" void ps2_ee_intc_raise(u32 bits) { (void)bits; } /* GS-only harness has no EE runtime linked. */
 #include "gs_d3d11.cpp"
 #include <cstdio>
 #include <cstdlib>
