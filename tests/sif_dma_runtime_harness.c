@@ -98,7 +98,14 @@ int main(void) {
     hw_write(0x1000E010u, 1u << 5, 4);
     if ((uint32_t)hw_read(0x1000E010u, 4) & (1u << 5)) return 14;
     if (!iop_read(d9 + 0x08u, &reg) || (reg & (1u << 24))) return 9;
-    if (!iop_read(dicr2, &reg) || (reg & (1u << 26)) == 0u) return 20;
+    if (!iop_read(dicr2, &reg) || (reg & (1u << 26)) == 0u) {
+        uint32_t dicr_value = 0u, d9_chcr = 0u;
+        (void)iop_read(dicr, &dicr_value);
+        (void)iop_read(d9 + 0x08u, &d9_chcr);
+        fprintf(stderr, "SIF0 DICR2 completion missing: DICR2=%08X DICR=%08X D9_CHCR=%08X\\n",
+                reg, dicr_value, d9_chcr);
+        return 20;
+    }
     iop_write(dicr2, 1u << 26);
     if (!iop_read(dicr2, &reg) || (reg & (1u << 26)) != 0u) return 21;
     if (hw_read(ee_sif0, 4) & 0x100u) return 10;
