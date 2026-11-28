@@ -1747,6 +1747,7 @@ static size_t g_iop_bios_size = 0u;
 int g_iop_initialized = 0;
 static int g_iop_boot_config_staged = 0;
 static int g_iop_trace = 0;
+static int g_iop_config_read_trace_armed = 0;
 static u32 g_iop_scheduler_accumulator = 0u;
 static u32 g_iop_sif_trace_reads = 0u, g_iop_sif_trace_writes = 0u;
 static u32 g_iop_boot_loop_trace = 0u;
@@ -3299,6 +3300,33 @@ static void ps2_iop_dma_raise_irq(void* opaque, u32 source_mask) {
     iop_cpu_set_irq(&g_iop_cpu, source_mask);
 }
 
+static void ps2_iop_config_read_trace(void* opaque, u32 pc,
+                                      u32 virtual_address, u32 physical_address,
+                                      unsigned width, u32 value, const u32* gpr) {
+    (void)opaque;
+    static u32 emitted = 0u;
+    if (!gpr || emitted >= 256u || pc < 0x00000450u || pc > 0x000005A0u)
+        return;
+    ++emitted;
+    fprintf(stderr,
+        "[iop:config-read] n=%u pc=%08X va=%08X phys=%08X width=%u value=%08X",
+        emitted, pc, virtual_address, physical_address, width, value);
+    for (u32 reg = 0u; reg < 32u; ++reg)
+        fprintf(stderr, " r%02u=%08X", reg, gpr[reg]);
+    const u32 start = physical_address >= 8u ? physical_address - 8u : 0u;
+    u32 end = physical_address + width + 8u;
+    if (end > sizeof(g_sif.iop_ram)) end = (u32)sizeof(g_sif.iop_ram);
+    fprintf(stderr, " bytes=");
+    for (u32 offset = start; offset < end; ++offset)
+        fprintf(stderr, "%02X", g_sif.iop_ram[offset]);
+    fprintf(stderr, " ascii=\"");
+    for (u32 offset = start; offset < end; ++offset) {
+        const u8 ch = g_sif.iop_ram[offset];
+        fputc(ch >= 0x20u && ch <= 0x7Eu ? (int)ch : '.', stderr);
+    }
+    fprintf(stderr, "\"\\n");
+}
+
 static void ps2_iop_trace_sif_access(int is_write, u32 address, u32 reg_offset, u32 value) {
     if (!g_iop_trace) return;
     u32* count = is_write ? &g_iop_sif_trace_writes : &g_iop_sif_trace_reads;
@@ -3612,8 +3640,26 @@ static int ps2_iop_stage_boot_config(void) {
         return 0;
     }
     memcpy(g_sif.iop_ram + config_address, g_iop_bios + offset, size);
+    if (memcmp(g_sif.iop_ram + config_address, g_iop_bios + offset, size) != 0) {
+        fprintf(stderr, "[iop:boot-config] byte-for-byte ROM-to-RAM copy verification failed\\n");
+        return 0;
+    }
     memcpy(g_sif.iop_ram + 0x58u, &module_count, sizeof(module_count));
     ps2_iop_ram_write_mark();
+    if (g_iop_trace) {
+        u32 first_nul = UINT32_MAX, cr_count = 0u, lf_count = 0u;
+        for (u32 i = 0u; i < size; ++i) {
+            if (g_sif.iop_ram[config_address + i] == 0u && first_nul == UINT32_MAX)
+                first_nul = i;
+            if (g_sif.iop_ram[config_address + i] == '\\r') ++cr_count;
+            if (g_sif.iop_ram[config_address + i] == '\\n') ++lf_count;
+        }
+        fprintf(stderr,
+            "[iop:boot-config-copy] rom=%08X size=%08X dest=%08X end=%08X "
+            "modules=%u first-nul=%08X CR=%u LF=%u exact=1\\n",
+            offset, size, config_address, config_address + size,
+            module_count, first_nul, cr_count, lf_count);
+    }
     fprintf(stderr, "[iop:boot-config] staged IOPBTCONF rom=%08X size=%u modules=%u at=%08X count-word=00000058\\n",
             offset, size, module_count, config_address);
     if (!ps2_iop_stage_boot_sysmem()) {
@@ -3637,6 +3683,7 @@ int ps2_iop_boot(const char* bios_path) {
     g_iop_module_count = 0u;
     g_iop_module_cursor = 0x00010000u;
     g_iop_boot_config_staged = 0;
+    g_iop_config_read_trace_armed = 0;
     bus.opaque = NULL;
     bus.read = ps2_iop_bus_read;
     bus.write = ps2_iop_bus_write;
@@ -3765,11 +3812,24 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
     if (g_iop_trace && !interleaved) {
         u32 initial_word4 = 0u;
         memcpy(&initial_word4, g_sif.iop_ram + 0x04u, sizeof(initial_word4));
-        fprintf(stderr, "[iop:handoff-watch-init] phase=%s word4=%08X\\n",
+        fprintf(stderr, "[iop:boot-lowmem-word4-snapshot] phase=%s word4=%08X\\n",
                 phase ? phase : "run", initial_word4);
     }
     while (executed < instruction_budget) {
         u32 pc = g_iop_cpu.pc;
+        if (g_iop_trace && !g_iop_config_read_trace_armed &&
+            pc >= 0x00000450u && pc <= 0x000005A0u) {
+            iop_cpu_set_memory_read_trace(&g_iop_cpu, ps2_iop_config_read_trace,
+                NULL, 0u, (u32)sizeof(g_sif.iop_ram), 256u);
+            g_iop_config_read_trace_armed = 1;
+            fprintf(stderr, "[iop:config-read-trace] armed pc=%08X range=00000000..%08X limit=256\\n",
+                    pc, (u32)sizeof(g_sif.iop_ram));
+        } else if (g_iop_config_read_trace_armed &&
+                   (pc < 0x00000450u || pc > 0x000005A0u)) {
+            iop_cpu_set_memory_read_trace(&g_iop_cpu, NULL, NULL, 0u, 0u, 0u);
+            g_iop_config_read_trace_armed = 0;
+            fprintf(stderr, "[iop:config-read-trace] disarmed pc=%08X\\n", pc);
+        }
         u32 pre_regs[32];
         u32 word4_before_instruction = 0u;
         memcpy(&word4_before_instruction, g_sif.iop_ram + 0x04u,
@@ -3796,7 +3856,7 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
                 u32 after_stage = 0u;
                 memcpy(&after_stage, g_sif.iop_ram + 0x04u, sizeof(after_stage));
                 if (g_iop_trace && before_stage != after_stage)
-                    fprintf(stderr, "[iop:handoff-word4-stage-change] before=%08X after=%08X staged=%d\\n",
+                    fprintf(stderr, "[iop:config-stage-word4-change] before=%08X after=%08X staged=%d\\n",
                             before_stage, after_stage, g_iop_boot_config_staged);
                 word4_before_instruction = after_stage;
             }
@@ -3823,9 +3883,8 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
                 ++iop_boot_helper_trace;
             }
         }
-        /* Trace the IOPBOOT module-selection loop separately. The retail
-           probe currently reaches 0x568 after staging SYSMEM; capture the
-           compared pointers and stack state instead of assuming this is SIF. */
+        /* Trace the IOPBOOT configuration-text scan window. The bounded data
+           read callback above records effective addresses and every GPR. */
         if (g_iop_trace && pc >= 0x00000450u && pc <= 0x000005A0u) {
             static u32 iop_boot_window_trace = 0u;
             if (iop_boot_window_trace < 256u) {
@@ -3929,7 +3988,7 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
                    sizeof(word4_after_instruction));
             if (word4_after_instruction != word4_before_instruction) {
                 fprintf(stderr,
-                    "[iop:handoff-word4-change] n=%llu pc=%08X ins=%08X before=%08X after=%08X "
+                    "[iop:boot-lowmem-word4-change] n=%llu pc=%08X ins=%08X before=%08X after=%08X "
                     "v0=%08X v1=%08X a0=%08X a1=%08X s0=%08X sp=%08X\\n",
                     (unsigned long long)executed, pc, g_iop_cpu.last_instruction,
                     word4_before_instruction, word4_after_instruction,
