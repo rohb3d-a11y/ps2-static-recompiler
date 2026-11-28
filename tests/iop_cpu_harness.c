@@ -172,6 +172,9 @@ static void test_bounded_iop_guest_data_read_trace(void) {
     iop_cpu_set_pc(&cpu, 0x1024u);
     assert(iop_cpu_step(&cpu) == IOP_STEP_OK);
     assert(capture.count == 2u);
+    iop_cpu_reset(&cpu);
+    assert(cpu.memory_read_trace_count == 0u);
+    assert(cpu.memory_read_trace == capture_iop_read);
 }
 
 static void test_unmodeled_iop_mmio_shadow(void) {
