@@ -17,6 +17,9 @@ static int equal_bytes(const uint8_t *a, const uint8_t *b, size_t n) {
 
 int main(void) {
     const uint32_t dpcr2 = 0x1F801570u;
+    const uint32_t dicr = 0x1F8010F4u;
+    const uint32_t dicr2 = 0x1F801574u;
+    const uint32_t dmacen = 0x1F801578u;
     const uint32_t d9 = 0x1F801520u;
     const uint32_t d10 = 0x1F801530u;
     const uint32_t ee_sif0 = 0x1000C000u;
@@ -35,7 +38,9 @@ int main(void) {
     ps2_runtime_sif_dma_test_init();
     iop_ram = ps2_runtime_iop_ram_test_ptr();
     if (!iop_ram) return 1;
-    if (!iop_write(dpcr2, 0x0000FF00u)) return 2;
+    if (!iop_write(dpcr2, 0x0000FF00u) || !iop_write(dmacen, 1u) ||
+        !iop_write(dicr2, (1u << 18) | (1u << 19)) ||
+        !iop_write(dicr, 1u << 23)) return 2;
 
     /* EE -> SIF1 FIFO -> IOP DMA channel 10 -> IOP RAM.
        Start both endpoints while the global EE DMAC is disabled, then enable it. */
@@ -64,6 +69,9 @@ int main(void) {
     hw_write(0x1000E010u, 1u << 6, 4);
     if ((uint32_t)hw_read(0x1000E010u, 4) & (1u << 6)) return 12;
     if (!iop_read(d10 + 0x08u, &reg) || (reg & (1u << 24))) return 5;
+    if (!iop_read(dicr2, &reg) || (reg & (1u << 27)) == 0u) return 18;
+    iop_write(dicr2, 1u << 27);
+    if (!iop_read(dicr2, &reg) || (reg & (1u << 27)) != 0u) return 19;
     if (hw_read(ee_sif1, 4) & 0x100u) return 6;
 
     /* IOP DMA channel 9 -> SIF0 FIFO -> EE DMA channel 5 -> EE RAM.
@@ -90,6 +98,9 @@ int main(void) {
     hw_write(0x1000E010u, 1u << 5, 4);
     if ((uint32_t)hw_read(0x1000E010u, 4) & (1u << 5)) return 14;
     if (!iop_read(d9 + 0x08u, &reg) || (reg & (1u << 24))) return 9;
+    if (!iop_read(dicr2, &reg) || (reg & (1u << 26)) == 0u) return 20;
+    iop_write(dicr2, 1u << 26);
+    if (!iop_read(dicr2, &reg) || (reg & (1u << 26)) != 0u) return 21;
     if (hw_read(ee_sif0, 4) & 0x100u) return 10;
 
     puts("Runtime EE<->IOP SIF0/SIF1 linear FIFO harness: PASS");
