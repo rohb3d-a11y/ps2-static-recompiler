@@ -14,6 +14,22 @@ on:
       - "vu0_micro/iop_elf.c"
       - "vu0_micro/iop_elf.h"
       - ".github/workflows/retail-elf-probe.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "projectv16.cpp"
+      - "vu0_micro/sif.c"
+      - "vu0_micro/sif.h"
+      - "vu0_micro/iop_cpu.c"
+      - "vu0_micro/iop_cpu.h"
+      - "vu0_micro/iop_elf.c"
+      - "vu0_micro/iop_elf.h"
+      - "tools/dump_iop_boot_config.py"
+      - "tools/disassemble_iopboot.py"
+      - "tests/iop_cpu_harness.c"
+      - "tests/test_iopbtconf_compare.py"
+      - "tests/run_tests.py"
+      - ".github/workflows/retail-elf-probe.yml"
 
 permissions:
   contents: read
@@ -60,6 +76,24 @@ jobs:
           if [ -f ps2_bios.bin ]; then args+=(--bios ps2_bios.bin); fi
           python3 tools/validate_ps2_inputs.py "${args[@]}"
 
+      - name: Inspect BIOS boot configuration and reset code
+        if: hashFiles('ps2_bios.bin') != ''
+        run: |
+          set -euo pipefail
+          python3 tools/dump_iop_boot_config.py ps2_bios.bin --dump-raw | tee iop-bios-romdir.txt
+          python3 tools/disassemble_iopboot.py ps2_bios.bin --module RESET --load-base 0 | tee reset-ram-disasm.txt
+          python3 tools/disassemble_iopboot.py ps2_bios.bin --module IOPBOOT | tee iopboot-rom-disasm.txt
+
+      - name: Run full PS2 regression suite
+        run: |
+          set -o pipefail
+          python3 tests/run_tests.py 2>&1 | tee ps2-regression.log
+
+      - name: Run runtime regression tests
+        run: |
+          set -o pipefail
+          python3 tests/test_runtime_tracing.py 2>&1 | tee runtime-regression.log
+
       - name: Probe IOP BIOS reset path (when private BIOS is configured)
         continue-on-error: true
         run: |
@@ -92,7 +126,7 @@ jobs:
           set -o pipefail
           run_args=()
           if [ -f ps2_bios.bin ]; then
-            run_args+=(--iop-bios ps2_bios.bin --iop-steps 100000 --iop-trace)
+            run_args+=(--iop-bios ps2_bios.bin --iop-steps 500000 --iop-trace)
           fi
           timeout --signal=INT --kill-after=5s 1500s \
             ./ps2_recomp_v16 SLUS_205.52 -o vice_city_out --run \
@@ -106,8 +140,13 @@ jobs:
           name: vice-city-retail-elf-diagnostics
           path: |
             elf-report.json
+            ps2-regression.log
+            runtime-regression.log
             retail-elf-trace.log
             iop-bios-trace.log
+            iop-bios-romdir.txt
+            reset-ram-disasm.txt
+            iopboot-rom-disasm.txt
           if-no-files-found: warn
           retention-days: 3
 
