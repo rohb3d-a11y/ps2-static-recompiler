@@ -501,8 +501,8 @@ void iop_cpu_reset(IOPCPU *cpu) {
     memset(cpu->io_shadow, 0, sizeof(cpu->io_shadow));
     memset(cpu->sys_shadow, 0, sizeof(cpu->sys_shadow));
     memset(cpu->scratchpad, 0, sizeof(cpu->scratchpad));
-    /* PRId: R3000-compatible processor family identifier. */
-    cpu->cp0[15] = 0x00000010u;
+    /* PRId: IOP R3000A revision (matches the PS2 BIOS CPU-detection path). */
+    cpu->cp0[15] = 0x0000001Fu;
 }
 
 void iop_cpu_set_pc(IOPCPU *cpu, uint32_t pc) {
