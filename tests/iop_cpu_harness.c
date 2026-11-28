@@ -283,6 +283,30 @@ static void test_sif_control_register_fixed_bits(void) {
     assert(sif_write_ee_reg(&sif, ee_ctrl, 0x87654321u) == SIF_OK);
     assert((sif_read_iop_reg(&sif, iop_ctrl) & known_mask) == 0xF0000002u);
     assert((sif_read_ee_reg(&sif, ee_ctrl) & known_mask) == 0xF0000102u);
+
+    /* Exercise the actual IOP load path, not only the SIF helper. */
+    {
+        uint8_t ram[IOP_RAM_DEFAULT_SIZE] = {0};
+        IOPCPU cpu;
+        IOPBus bus;
+        bus.opaque = &sif;
+        bus.read = sif_bus_read;
+        bus.write = sif_bus_write;
+        const uint32_t program[] = {
+            0x3C081D00u, /* lui t0,0x1d00 */
+            0x35080040u, /* ori t0,t0,0x0040: SIF_CTRL */
+            0x8D090000u, /* lw t1,0(t0) */
+            0xAC090100u  /* sw t1,0x0100(zero) */
+        };
+        memcpy(ram + 0x2000u, program, sizeof(program));
+        iop_cpu_init(&cpu, ram, sizeof(ram), NULL, 0u, &bus);
+        iop_cpu_set_pc(&cpu, 0x2000u);
+        IOPRunResult run = iop_cpu_run(&cpu, 4u);
+        assert(run.result == IOP_STEP_OK && run.executed == 4u);
+        uint32_t observed = 0u;
+        memcpy(&observed, ram + 0x100u, sizeof(observed));
+        assert(observed == 0xF0000002u);
+    }
 }
 
 static void test_iop_cpu_sif_mailbox(void) {
