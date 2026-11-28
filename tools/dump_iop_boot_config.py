@@ -68,6 +68,13 @@ def main() -> int:
     for name, offset, size, ext_size, _ in entries:
         print(f"{name:12s} offset=0x{offset:08X} size=0x{size:08X} ext=0x{ext_size:04X}")
 
+    print("\\nKey IOP module signatures:")
+    for target in ("SYSMEM", "LOADCORE", "EXCEPMAN", "SIFMAN", "SIFCMD", "IOPBOOT"):
+        match = next((e for e in entries if e[0] == target), None)
+        if match:
+            _, offset, size, _, _ = match
+            print(f"{target:10s} offset=0x{offset:08X} size=0x{size:08X} head={data[offset:offset + 8].hex(' ')}")
+
     for target in ("IOPBTCONF", "IOPBTCON2"):
         match = next((e for e in entries if e[0] == target), None)
         if not match:
