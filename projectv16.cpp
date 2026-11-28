@@ -3728,7 +3728,7 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
                     memcpy(&word, g_sif.iop_ram + offset, sizeof(word));
                     fprintf(stderr, " m%02X=%08X", offset, word);
                 }
-                fputc('\\n', stderr);
+                fputc('\n', stderr);
             }
             if (config_pointer == 0x00020020u)
                 g_iop_boot_config_staged = ps2_iop_stage_boot_config();
