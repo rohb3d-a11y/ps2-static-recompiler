@@ -3745,6 +3745,15 @@ static void ps2_iop_dump_pc_state(const char* phase) {
     u32 wait_count = 0u, wait_flag = 0u;
     memcpy(&wait_count, g_sif.iop_ram + 0x58u, sizeof(wait_count));
     memcpy(&wait_flag, g_sif.iop_ram + 0x1CC0u, sizeof(wait_flag));
+    if (g_iop_trace) {
+        fprintf(stderr, "[iop:low-memory-dump] phase=%s range=00000000..0000007F\n",
+                phase ? phase : "run");
+        for (u32 offset = 0u; offset < 0x80u; offset += 4u) {
+            u32 value = 0u;
+            memcpy(&value, g_sif.iop_ram + offset, sizeof(value));
+            fprintf(stderr, "[iop:low-memory-word] %08X: %08X\n", offset, value);
+        }
+    }
     fprintf(stderr,
         "[iop:pc-state] phase=%s pc=%08X next=%08X sp=%08X fp=%08X ra=%08X v0=%08X a0=%08X a1=%08X "
         "SMFLAG=%08X MSFLAG=%08X wait58=%08X flag1CC0=%08X sif-reads=%u sif-writes=%u "
