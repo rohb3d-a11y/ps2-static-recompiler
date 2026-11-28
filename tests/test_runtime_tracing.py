@@ -151,7 +151,7 @@ def main() -> int:
         indexed_run = run([indexed_runner, indexed_elf, "--trace-syscalls"],
                           cwd=ROOT, capture=True)
         for expected in ("result=00100118", "result=00100158",
-                         "result=20100118", "result=20100158", "result=30100158",
+                         "result=20100118", "result=20100158", "result=30100118",
                          "result=1C000100", "result=1C200100",
                          "result=1C400100", "result=1C600100",
                          "result=70000100"):
