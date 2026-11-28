@@ -117,7 +117,7 @@ jobs:
             echo "Retail execution failed or exceeded its wall-clock time budget."
             exit 1
           fi
-          if [ -f retail-elf-trace.log ] && grep -Eq '\\[ps2\\] EE (loop budget exhausted|instruction budget exhausted|call-depth limit reached)' retail-elf-trace.log; then
+          if [ -f retail-elf-trace.log ] && grep -Eq '\[ps2\] EE (loop budget exhausted|instruction budget exhausted|call-depth limit reached)' retail-elf-trace.log; then
             echo "Retail execution hit an EE safety budget; this is a diagnostic stop, not a successful game boot."
             exit 1
           fi
