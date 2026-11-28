@@ -1745,6 +1745,7 @@ static u32 g_ee_d_stat = 0u, g_ee_d_ctrl = 1u;
 static u8* g_iop_bios = NULL;
 static size_t g_iop_bios_size = 0u;
 int g_iop_initialized = 0;
+static int g_iop_boot_config_staged = 0;
 static int g_iop_trace = 0;
 static u32 g_iop_scheduler_accumulator = 0u;
 static u32 g_iop_sif_trace_reads = 0u, g_iop_sif_trace_writes = 0u;
@@ -3563,8 +3564,7 @@ int ps2_iop_boot(const char* bios_path) {
     memset(g_iop_modules, 0, sizeof(g_iop_modules));
     g_iop_module_count = 0u;
     g_iop_module_cursor = 0x00010000u;
-    if (!ps2_iop_stage_boot_config())
-        fprintf(stderr, "[iop:boot-config] warning: continuing without staged IOPBTCONF\\n");
+    g_iop_boot_config_staged = 0;
     bus.opaque = NULL;
     bus.read = ps2_iop_bus_read;
     bus.write = ps2_iop_bus_write;
@@ -3648,6 +3648,15 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
         u32 pc = g_iop_cpu.pc;
         u32 pre_regs[32];
         if (g_iop_trace) memcpy(pre_regs, g_iop_cpu.r, sizeof(pre_regs));
+        /* The BIOS clears and builds its low-memory boot workspace before
+           entering IOPBOOT. Stage the real ROM config only when the IOPBOOT
+           handoff pointer has been installed and the 0x124 wait is reached. */
+        if (!g_iop_boot_config_staged && g_iop_cpu.pc == 0x00000124u) {
+            u32 config_pointer = 0u;
+            memcpy(&config_pointer, g_sif.iop_ram + 0x54u, sizeof(config_pointer));
+            if (config_pointer == 0x00020020u)
+                g_iop_boot_config_staged = ps2_iop_stage_boot_config();
+        }
         IOPStepResult result = iop_cpu_step(&g_iop_cpu);
         ++executed;
         if (g_iop_trace) {
