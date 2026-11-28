@@ -3772,11 +3772,19 @@ static void ps2_iop_dump_pc_state(const char* phase) {
     fprintf(stderr,
         "[iop:pc-state] phase=%s pc=%08X next=%08X sp=%08X fp=%08X ra=%08X v0=%08X a0=%08X a1=%08X "
         "SMFLAG=%08X MSFLAG=%08X wait58=%08X flag1CC0=%08X sif-reads=%u sif-writes=%u "
+        "v1=%08X a2=%08X t0=%08X t1=%08X t2=%08X t3=%08X "
+        "s0=%08X s1=%08X s2=%08X s3=%08X s4=%08X s5=%08X t8=%08X t9=%08X "
         "status=%08X cause=%08X istat=%08X imask=%08X ictrl=%08X\n",
         phase ? phase : "run", g_iop_cpu.pc, g_iop_cpu.next_pc,
         g_iop_cpu.r[29], g_iop_cpu.r[30], g_iop_cpu.r[31],
         g_iop_cpu.r[2], g_iop_cpu.r[4], g_iop_cpu.r[5],
-        sif_get_reg(&g_sif, SIF_LEGACY_REG_SMFLAG),
+        g_iop_cpu.r[3], g_iop_cpu.r[6],
+        g_iop_cpu.r[8], g_iop_cpu.r[9], g_iop_cpu.r[10], g_iop_cpu.r[11],
+        g_iop_cpu.r[16], g_iop_cpu.r[17], g_iop_cpu.r[18], g_iop_cpu.r[19],
+        g_iop_cpu.r[20], g_iop_cpu.r[21], g_iop_cpu.r[24], g_iop_cpu.r[25],
+        g_iop_cpu.cp0[12], g_iop_cpu.cp0[13], g_iop_cpu.i_stat,
+        g_iop_cpu.i_mask, g_iop_cpu.i_ctrl);
+    sif_get_reg(&g_sif, SIF_LEGACY_REG_SMFLAG),
         sif_get_reg(&g_sif, SIF_LEGACY_REG_MSFLAG),
         wait_count, wait_flag, g_iop_sif_trace_reads, g_iop_sif_trace_writes,
         g_iop_cpu.cp0[12], g_iop_cpu.cp0[13], g_iop_cpu.i_stat,
@@ -3836,6 +3844,18 @@ static void ps2_iop_dump_pc_state(const char* phase) {
         u32 word = 0u;
         memcpy(&word, g_sif.iop_ram + offset, sizeof(word));
         fprintf(stderr, "[iop:code] %08X: %08X\n", offset, word);
+    }
+    if (early_boot && pc_offset >= 0x200u) {
+        const u32 pc_code_start = pc_offset >= 0x80u ? pc_offset - 0x80u : 0u;
+        const u32 pc_code_end = pc_code_start + 0x120u < SIF_IOP_RAM_SIZE
+            ? pc_code_start + 0x120u : SIF_IOP_RAM_SIZE;
+        fprintf(stderr, "[iop:pc-code] pc=%08X range=%08X..%08X\n",
+                g_iop_cpu.pc, pc_code_start, pc_code_end);
+        for (u32 offset = pc_code_start; offset < pc_code_end; offset += 4u) {
+            u32 word = 0u;
+            memcpy(&word, g_sif.iop_ram + offset, sizeof(word));
+            fprintf(stderr, "[iop:pc-code] %08X: %08X\n", offset, word);
+        }
     }
     /* The BIOS's early SIF bring-up helper is called from the 0x124 wait loop. */
     for (u32 offset = 0x600u; offset < 0x680u; offset += 4u) {
