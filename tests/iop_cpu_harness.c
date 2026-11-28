@@ -182,7 +182,7 @@ static void test_unmodeled_iop_mmio_shadow(void) {
     IOPCPU cpu;
     const uint32_t program[] = {
         0x3C08BF80u, /* lui t0,0xBF80: KSEG1 IOP MMIO base */
-        0x8D091450u, /* lw t1,0x1450(t0): unmodeled register reads as zero */
+        0x8D091450u, /* lw t1,0x1450(t0): ICFG bit3=0 selects PS2 IOPBOOT path */
         0x3C0A1234u, /* lui t2,0x1234 */
         0x354A5678u, /* ori t2,t2,0x5678 */
         0xAD0A1450u, /* sw t2,0x1450(t0): shadow register write */
