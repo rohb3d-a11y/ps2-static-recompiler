@@ -103,7 +103,6 @@ jobs:
           python3 tools/dump_iop_boot_config.py ps2_bios.bin --dump-raw | tee iop-bios-romdir.txt
           python3 tools/disassemble_iopboot.py ps2_bios.bin --module RESET --load-base 0 | tee reset-ram-disasm.txt
           python3 tools/disassemble_iopboot.py ps2_bios.bin --module IOPBOOT | tee iopboot-rom-disasm.txt
-          python3 tools/disassemble_iopboot.py ps2_bios.bin --module LOADCORE --load-base 0x1500 | tee loadcore-rom-disasm.txt
 
       - name: Run full PS2 regression suite
         run: |
@@ -144,7 +143,6 @@ jobs:
             iop-bios-romdir.txt
             reset-ram-disasm.txt
             iopboot-rom-disasm.txt
-            loadcore-rom-disasm.txt
             sif-getreg-disasm.txt
           if-no-files-found: ignore
           retention-days: 7
