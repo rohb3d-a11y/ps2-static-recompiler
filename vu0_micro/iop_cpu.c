@@ -482,7 +482,7 @@ void iop_cpu_reset(IOPCPU *cpu) {
     memset(cpu->cp0, 0, sizeof(cpu->cp0));
     /* PS2 IOP reset state: BEV selects the ROM bootstrap exception vectors,
        and PRId identifies the R3000A-compatible IOP to the shared BIOS ROM. */
-    cpu->cp0[12] = 0x10900000u; /* Status: BEV=1, TS/CU bootstrap reset bits. */
+    cpu->cp0[12] = 0x10D00000u; /* Status: BEV=1 plus the IOP reset/cache state. */
     cpu->cp0[15] = 0x0000001Fu; /* PRId: IOP R3000A revision. */
     cpu->hi = cpu->lo = 0u;
     cpu->pc = IOP_RESET_VECTOR;
