@@ -63,6 +63,29 @@ class BiosModuleDisassemblerTests(unittest.TestCase):
         listing = disassemble_module(bytes(bios), "IOPBOOT", 0xBFC00000 + iopboot_offset)
         self.assertIn("BFC00640  8E060000  lw a2, 0(s0)", listing)
 
+    def test_ee_kernel_disassembled_at_ee_ram_mapping(self) -> None:
+        bios = bytearray(0x10000)
+        reset_size = 0x600
+
+        def entry(name: bytes, size: int) -> bytes:
+            return name.ljust(10, b"\\x00")[:10] + bytes(2) + size.to_bytes(4, "little")
+
+        romdir = reset_size
+        table = (
+            entry(b"RESET", reset_size)
+            + entry(b"ROMDIR", 0x40)
+            + entry(b"KERNEL", 8)
+            + bytes(16)
+        )
+        bios[romdir:romdir + len(table)] = table
+        kernel_offset = reset_size + 0x40
+        # LUI/ADDIU pair constructs the EE-visible IOP-RAM word-4 address.
+        bios[kernel_offset:kernel_offset + 8] = struct.pack("<II", 0x3C041C00, 0x24840004)
+        listing = disassemble_module(bytes(bios), "KERNEL", 0x80000000)
+        self.assertIn("module: KERNEL", listing)
+        self.assertIn("80000000  3C041C00  lui a0, 0x1C00", listing)
+        self.assertIn("80000004  24840004  addiu a0, a0, 4", listing)
+
 
 if __name__ == "__main__":
     unittest.main()

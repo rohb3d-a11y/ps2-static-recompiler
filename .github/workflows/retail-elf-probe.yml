@@ -70,6 +70,8 @@ jobs:
           python3 tools/dump_iop_boot_config.py scph77001-us.bin | tee iop-bios-romdir.txt
           python3 tools/disassemble_iopboot.py scph77001-us.bin --module RESET --load-base 0 | tee reset-ram-disasm.txt
           python3 tools/disassemble_iopboot.py scph77001-us.bin --module IOPBOOT | tee iopboot-rom-disasm.txt
+          # Decode the EE KERNEL at its RAM mapping to trace the IOP boot handoff.
+          python3 tools/disassemble_iopboot.py scph77001-us.bin --module KERNEL --load-base 0x80000000 | tee ee-kernel-disasm.txt
 
       - name: Disassemble FindAddress caller window
         run: |
@@ -81,11 +83,12 @@ jobs:
           mkdir -p diagnostics
           cp retail-findaddress-disasm.txt diagnostics/retail-findaddress-disasm.txt
           if [ -s iop-bios-romdir.txt ]; then cp iop-bios-romdir.txt diagnostics/iop-bios-romdir.txt; fi
+          if [ -s ee-kernel-disasm.txt ]; then cp ee-kernel-disasm.txt diagnostics/ee-kernel-disasm.txt; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add diagnostics/
           if ! git diff --cached --quiet; then
-            git commit -m "Add retail FindAddress disassembly diagnostics"
+            git commit -m "Add EE BIOS KERNEL disassembly diagnostics"
             git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
 
@@ -130,6 +133,7 @@ jobs:
             iop-bios-romdir.txt
             reset-ram-disasm.txt
             iopboot-rom-disasm.txt
+            ee-kernel-disasm.txt
           if-no-files-found: warn
           retention-days: 3
 
