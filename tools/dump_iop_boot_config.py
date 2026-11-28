@@ -74,8 +74,14 @@ def main() -> int:
             continue
         _, offset, size, _, _ = match
         payload = data[offset:offset + size]
+        lines = [line.strip() for line in payload.decode("ascii", "replace").rstrip("\x00").splitlines()]
+        lines = [line for line in lines if line and not line.startswith("#")]
+        modules = [line for line in lines if not line.startswith(("@", "!"))]
+        directives = [line for line in lines if line.startswith(("@", "!"))]
         print(f"\n===== {target} ({size} bytes, offset 0x{offset:X}) =====")
-        print(payload.decode("ascii", "replace").rstrip("\x00"))
+        print(f"non-comment entries: {len(lines)}")
+        print(f"module names ({len(modules)}): " + ", ".join(modules))
+        print("boot directives: " + ", ".join(directives))
 
     return 0
 
