@@ -14,12 +14,17 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 def run(args: list[str], *, cwd: pathlib.Path, capture: bool = False,
         env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [str(x) for x in args], cwd=cwd, env=env, text=True,
-        stdout=subprocess.PIPE if capture else None,
-        stderr=subprocess.STDOUT if capture else None,
-        check=True,
-    )
+    try:
+        return subprocess.run(
+            [str(x) for x in args], cwd=cwd, env=env, text=True,
+            stdout=subprocess.PIPE if capture else None,
+            stderr=subprocess.STDOUT if capture else None,
+            check=True,
+        )
+    except subprocess.CalledProcessError as error:
+        if capture and error.stdout:
+            print(error.stdout, end="")
+        raise
 
 
 def make_elf(words: list[int], path: pathlib.Path, base: int = 0x00100000) -> None:
