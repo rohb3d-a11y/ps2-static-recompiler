@@ -128,7 +128,7 @@ jobs:
           set -euo pipefail
           mkdir -p diagnostics
           if [ -s retail-elf-trace.log ]; then
-            grep -E '^\\[iop:(config-read|config-read-trace|boot-config-copy|boot-config|boot-module|boot-window|boot-path|pc-state|exception)' retail-elf-trace.log | tail -n 512 > diagnostics/retail-iop-config-scan.txt || true
+            grep -E '^\[iop:(config-read|config-read-trace|boot-config-copy|boot-config|boot-module|boot-window|boot-path|pc-state|exception)' retail-elf-trace.log | tail -n 512 > diagnostics/retail-iop-config-scan.txt || true
           fi
           git add diagnostics/iop-bios-romdir.txt diagnostics/retail-iopboot-rom-disasm.txt diagnostics/retail-iop-config-scan.txt 2>/dev/null || true
           if ! git diff --cached --quiet; then
