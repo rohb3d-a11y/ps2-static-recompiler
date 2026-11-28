@@ -3500,14 +3500,57 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
         if (result == IOP_STEP_OK) continue;
         if (result == IOP_STEP_EXCEPTION) {
             ++exceptions;
-            if (g_iop_trace ||
-                ((!phase || strcmp(phase, "interleaved") != 0) &&
-                 (g_iop_cpu.last_exception == 6u || g_iop_cpu.last_exception == 7u) &&
-                 exceptions <= 8u)) {
-                fprintf(stderr, "[iop:exception] phase=%s code=%u pc=%08X instr=%08X epc=%08X cause=%08X status=%08X badvaddr=%08X vector=%08X\\n",
-                    phase ? phase : "run", g_iop_cpu.last_exception, pc,
-                    g_iop_cpu.last_instruction, g_iop_cpu.cp0[14], g_iop_cpu.cp0[13],
-                    g_iop_cpu.cp0[12], g_iop_cpu.last_bad_vaddr, g_iop_cpu.pc);
+            {
+                /* Keep a stable exception signature across tiny interleaved
+                   scheduler slices. Repeated BIOS vector faults are counted,
+                   not printed once per IOP instruction. */
+                static u32 last_code = UINT32_MAX, last_pc = UINT32_MAX;
+                static u32 last_instruction = UINT32_MAX, last_bad = UINT32_MAX;
+                static u32 last_cause = UINT32_MAX, last_status = UINT32_MAX;
+                static u64 repeated = 0u;
+                static u32 unique_emitted = 0u;
+                static int suppression_reported = 0;
+                const u32 code = g_iop_cpu.last_exception;
+                const u32 instruction = g_iop_cpu.last_instruction;
+                const u32 bad = g_iop_cpu.last_bad_vaddr;
+                const u32 cause = g_iop_cpu.cp0[13];
+                const u32 status_reg = g_iop_cpu.cp0[12];
+                const int should_trace = g_iop_trace ||
+                    ((!interleaved) && (code == 6u || code == 7u) && exceptions <= 8u);
+                const int same = code == last_code && pc == last_pc &&
+                    instruction == last_instruction && bad == last_bad &&
+                    cause == last_cause && status_reg == last_status;
+                if (same) {
+                    ++repeated;
+                } else {
+                    if (repeated != 0u && !interleaved && should_trace) {
+                        fprintf(stderr, "[iop:exception-repeat] phase=%s code=%u pc=%08X instr=%08X badvaddr=%08X repeats=%llu\\n",
+                            phase ? phase : "run", last_code, last_pc,
+                            last_instruction, last_bad, (unsigned long long)repeated);
+                    }
+                    repeated = 0u;
+                    last_code = code;
+                    last_pc = pc;
+                    last_instruction = instruction;
+                    last_bad = bad;
+                    last_cause = cause;
+                    last_status = status_reg;
+                    if (should_trace && unique_emitted < 32u) {
+                        const unsigned op = instruction >> 26;
+                        const unsigned rs = (instruction >> 21) & 31u;
+                        const unsigned rt = (instruction >> 16) & 31u;
+                        fprintf(stderr,
+                            "[iop:exception] phase=%s code=%u pc=%08X instr=%08X op=%02X rs=%u rt=%u base=%08X rtval=%08X epc=%08X cause=%08X status=%08X badvaddr=%08X vector=%08X delay=%u\\n",
+                            phase ? phase : "run", code, pc, instruction, op, rs, rt,
+                            g_iop_cpu.r[rs], g_iop_cpu.r[rt], g_iop_cpu.cp0[14],
+                            cause, status_reg, bad, g_iop_cpu.pc,
+                            (cause >> 31) & 1u);
+                        ++unique_emitted;
+                    } else if (should_trace && !suppression_reported) {
+                        fprintf(stderr, "[iop:exception] further unique exception signatures suppressed (counting continues)\\n");
+                        suppression_reported = 1;
+                    }
+                }
             }
             if (exceptions >= 128u) {
                 fprintf(stderr, "[iop] stopping after %u exceptions phase=%s pc=%08X\\n",
