@@ -118,3 +118,8 @@ IOP/SIF bootstrap follow-up:
 EE/IOP scheduler correction:
 - The earlier documentation described interleaving before the generated instruction hook and IOP step runner had actually been updated. This revision wires the scheduler into generated EE instructions and adds a PC/register/code dump around the IOP's current PC.
 - The retail BIOS currently reaches IOP PC 0x00000124 with zero exceptions but leaves SMFLAG at zero; the new dump is intended to identify the exact polling loop and missing hardware event.
+
+
+Scheduler performance:
+- Interleaved IOP batches contain eight IOP instructions per 64 EE instructions. DMA service is performed once per batch; standalone pre/post phases still service every instruction.
+- The runtime emits one confirmation line when the concurrent scheduler first activates.

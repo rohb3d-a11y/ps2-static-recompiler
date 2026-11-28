@@ -1746,6 +1746,7 @@ static size_t g_iop_bios_size = 0u;
 int g_iop_initialized = 0;
 static int g_iop_trace = 0;
 static u32 g_iop_scheduler_accumulator = 0u;
+static int g_iop_scheduler_logged = 0;
 static IOPIrxRegistry g_iop_exports;
 static IOPElfImage g_iop_modules[IOP_IRX_MAX_MODULES];
 static u32 g_iop_module_count = 0u;
@@ -1867,6 +1868,10 @@ int ps2_runtime_instruction_tick(Ctx* c, u32 pc) {
        is active. Advance eight IOP instructions per 64 EE instructions. */
     if (g_iop_initialized && ++g_iop_scheduler_accumulator >= 64u) {
         g_iop_scheduler_accumulator = 0u;
+        if (!g_iop_scheduler_logged) {
+            fprintf(stderr, "[iop] interleaved EE/IOP scheduler active ratio=8:1\\n");
+            g_iop_scheduler_logged = 1;
+        }
         (void)ps2_iop_run_steps(8u, "interleaved");
     }
 
@@ -3385,6 +3390,7 @@ int ps2_iop_boot(const char* bios_path) {
     iop_dma_init(&g_iop_dma, &g_sif, &dma_bus);
     g_iop_initialized = 1;
     g_iop_scheduler_accumulator = 0u;
+    g_iop_scheduler_logged = 0;
     fprintf(stderr, "[iop] BIOS loaded: %zu bytes, reset PC=%08X\\n",
             g_iop_bios_size, g_iop_cpu.pc);
     return 0;
@@ -3412,13 +3418,19 @@ static void ps2_iop_dump_pc_state(const char* phase) {
 u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
     u64 executed = 0u;
     u32 exceptions = 0u;
+    const int interleaved = phase && strcmp(phase, "interleaved") == 0;
     if (!g_iop_initialized || instruction_budget == 0u) return 0u;
     while (executed < instruction_budget) {
         u32 pc = g_iop_cpu.pc;
         IOPStepResult result = iop_cpu_step(&g_iop_cpu);
-        iop_dma_service(&g_iop_dma);
-        ps2_ee_sif_dma_service();
         ++executed;
+        /* The interleaved scheduler batches eight IOP instructions per
+           64 EE instructions. Service DMA once per batch, while standalone
+           pre/post phases retain per-instruction servicing. */
+        if (!interleaved || (executed & 7u) == 0u) {
+            iop_dma_service(&g_iop_dma);
+            ps2_ee_sif_dma_service();
+        }
         if (result == IOP_STEP_OK) continue;
         if (result == IOP_STEP_EXCEPTION) {
             ++exceptions;
@@ -3442,7 +3454,11 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
             (unsigned)result, phase ? phase : "run", pc, g_iop_cpu.last_instruction);
         break;
     }
-    if (!phase || strcmp(phase, "interleaved") != 0) {
+    if (interleaved && (executed & 7u) != 0u) {
+        iop_dma_service(&g_iop_dma);
+        ps2_ee_sif_dma_service();
+    }
+    if (!interleaved) {
         fprintf(stderr, "[iop] phase=%s executed=%llu exceptions=%u pc=%08X next=%08X cycles=%u\\n",
             phase ? phase : "run", (unsigned long long)executed, exceptions,
             g_iop_cpu.pc, g_iop_cpu.next_pc, g_iop_cpu.cycles);

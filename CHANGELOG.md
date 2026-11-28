@@ -225,3 +225,9 @@
 - Generated EE instructions now call the runtime tick when either the EE budget is active or IOP is initialized.
 - The runtime tick advances eight IOP instructions per 64 EE instructions (8:1 clock ratio), including when the EE instruction budget is disabled.
 - Interleaved IOP batches no longer emit per-batch summary logs. Pre/post phases report SMFLAG/MSFLAG and dump the IOP PC window plus key registers for boot-loop diagnosis.
+
+
+## v16.32-dev — bounded interleaved DMA servicing
+
+- Interleaved IOP execution now services IOP/EE SIF DMA once per eight-instruction IOP batch, matching the scheduler quantum while avoiding redundant per-instruction DMA scans.
+- Added a one-time log confirming that the EE/IOP 8:1 scheduler is active.
