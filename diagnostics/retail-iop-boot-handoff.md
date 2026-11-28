@@ -1,128 +1,100 @@
-# Retail Vice City IOPBOOT / IOPBTCONF scan investigation
+# Retail Vice City IOPBOOT / EE–IOP handoff investigation
 
 **Date:** 2026-11-28  
-**Target:** private retail ELF `SLUS_205.52` and the user's SCPH-77001 BIOS image  
+**Target:** retail ELF `SLUS_205.52` and SCPH-77001 BIOS  
 **Branch:** `work/ps2-retail-input-validation`
 
-> **Supersedes the earlier boot-handoff interpretation.** The IOP loop around runtime PC `0x00000568` is a scan of the `IOPBTCONF` text, not a wait for IOP RAM word `0x04` to be cleared. Do not use the earlier interpretation in this file's history as a basis for code changes.
+> **Current interpretation supersedes the earlier scan-loop interpretation.** The latest reported trace places the IOP at runtime PC `0x00000568`, where the loop waits on the low-memory handoff word at `IOP RAM[0x04]`. The instruction at `0x00000594` reads that word; the loop repeats while it remains nonzero. Do not describe this as an IOPBTCONF character scan.
 
-## Verified progress retained
+## Confirmed BIOS and module-loading facts
 
-The SYSMEM staging path aligns the next BIOS module to a 256-byte boundary. For the captured SYSMEM image, the loaded range is `0x00000800..0x00001490`, so the next aligned address is `0x00001500`. The ELF/IRX harness covers aligned and unaligned addresses, null output and 32-bit overflow.
+The raw SCPH-77001 ROMDIR dump identifies:
 
-The branch's regression suite includes:
+- `IOPBTCONF`: ROM offset `0x1EC90`, size `0xEA` (234 bytes).
+- `IOPBTCON2`: ROM offset `0x1ED80`, size `0xC3` (195 bytes).
+- `IOPBTCONF` begins with `@800\n`, contains 29 module names and 30 LF bytes, has no CR bytes, and has **no NUL terminator**. Its final byte is LF.
 
-- IOP R3000A/SIF CPU harness and sanitizer checks.
-- Raw BIOS ROMDIR/module disassembly tests.
-- IOP ELF/IRX loader and relocation tests.
-- Shared EE/IOP memory regression, including the EE-visible IOP RAM window.
+The captured module-loading progress reported:
 
-## Corrected interpretation of the 0x568 loop
+- `SYSMEM` loaded at `0x00000800..0x00001490`.
+- The next 256-byte-aligned module address is `0x00001500`.
+- The next module image has an export magic value `0x41C00000`.
+- The string `Module_Manager` appears at IOP RAM address `0x00001C60`.
+- The low-memory word at `IOP RAM[0x04]` was observed as `0x00001C60`.
 
-The raw `IOPBOOT` module has now been inspected directly from the BIOS. The instructions around `0x00000568` form a character-scanning loop over the boot-configuration text:
+The string at `0x1C60` is not itself the loop condition. The loop condition is the value read from `IOP RAM[0x04]`. The current evidence identifies the value as an address/pointer, but the precise handoff-object layout and the meaning of each field still require the raw word dump.
 
-1. A current text/read pointer is compared against the end boundary for the text.
-2. The loop reads the next character from the text.
-3. The scan continues while the pointer has not reached the end boundary.
+## Latest observed blocking state
 
-Therefore:
+The most recent reported retail trace showed:
 
-- `RAM[0x04]` must not be treated as a flag that the EE must clear to release this loop.
-- The observed value `0x00001C60` is an address-like value associated with the configuration text; earlier inspection resolved it to the `Module_Manager` text, not a SIF/DMA status value.
-- The old explanation that this loop was waiting on a SIF handoff flag was incorrect.
-- The absence of SIF DMA activity in the earlier snapshot is an observation about that snapshot only. It does not establish that SIF is the cause of the current IOPBOOT scan state.
+- IOP stopped progressing at runtime PC `0x00000568`.
+- The instruction at `0x00000594` reads `IOP RAM[0x04]`; the loop repeats while that value is nonzero.
+- The pointer value was `0x00001C60`, associated with the `Module_Manager` text/object.
+- EE-side code repeatedly polled `SMFLAG` for `0x00020000` (`SIF_STAT_CMDINIT`).
+- One reported run counted 193,594 `SifGetReg` calls, with zero SIF DMA transfers and inactive EE/IOP SIF DMA channels/FIFOs.
 
-## BIOS payload facts established from the raw dump
+These are observations from the reported run, not proof that the hardware register model is wrong. Do not clear `IOP RAM[0x04]`, force `SMFLAG`, set `CMDINIT`/ `BOOTEND` by hand, or fabricate a DMA completion to escape the wait.
 
-The SCPH-77001 ROMDIR dump identifies `IOPBTCONF` at ROM offset `0x1EC90`, size `0xEA` (234 bytes), and `IOPBTCON2` at `0x1ED80`, size `0xC3` (195 bytes). The complete `IOPBTCONF` payload is a newline-delimited list beginning with `@800`, followed by 29 module names. It has 30 LF bytes, no CR bytes, and **no NUL terminator**; the final byte is LF. `IOPBTCON2` also has no NUL terminator.
+## Why the old PC-to-ROM assumption was wrong
 
-This rules out a required final-NUL condition for this BIOS. The parser must stop at the actual end pointer/size, while preserving the final LF byte. The new synthetic fixture mirrors the exact 234-byte `IOPBTCONF` payload and verifies byte-exact ROM-to-RAM comparison without a NUL. Separate fixtures retain CR/LF, embedded-NUL, and final-NUL edge cases for robustness.
+The saved `IOPBOOT` disassembly is rendered at its BIOS ROM mapping (`0xBFC4A000)). At ROM-mapped address `0xBFC4A568` it contains a short zero-return stub, not the runtime wait loop. Therefore runtime PC `0x00000568` must not be treated as the same offset in the ROM-mapped IOPBOOT image.
 
-### Runtime PC-to-ROM mapping caveat
+The BIOS `RESET` module is loaded at RAM base zero and is a candidate for the runtime code mapping, but this must be confirmed with the `RESET --load-base 0` disassembly and the live instruction/register trace. The default-branch retail workflow already contains a step to preserve this RESET disassembly.
 
-The saved `IOPBOOT` disassembly is currently rendered at its BIOS ROM mapping (`0xBFC4A000`). At module offset `0x568` (`0xBFC4A568`) it contains a short zero-return stub, not the scan loop described by the runtime trace. Therefore the runtime PC `0x00000568` must not be assumed to be the same file offset in the ROM-mapped `IOPBOOT` image. The BIOS `RESET` module is loaded at RAM base zero and is the other candidate mapping; the retail workflow now preserves its disassembly as `diagnostics/retail-reset-ram-disasm.txt`. The live PC/register/effective-address trace remains the authority for identifying the executed routine.
+## Correct protocol context
 
-## What remains to be proven
+The documented boot sequence is:
 
-The immediate question is whether the guest-visible text pointer, end boundary, and bytes in IOP RAM agree with the actual `IOPBTCONF` payload extracted from this BIOS.
+1. EE and IOP start from the BIOS reset vectors.
+2. IOPBOOT parses IOPBTCONF, loads SYSMEM and LOADCORE, then transfers control to LOADCORE.
+3. LOADCORE loads and starts the remaining IOP boot modules.
+4. SIF is initialized during the EE/IOP boot sequence.
+5. The EE SIFCMD initialization path waits for `SIF_STAT_CMDINIT` (`0x00020000`) before sending the SIFCMD INIT command. The IOP SIFCMD module owns the corresponding IOP-side initialization.
 
-Capture these values at the scan loop, using the actual register assignments from the raw disassembly (do not assume register names from the old RESET-module test):
+The headless recompiler path currently HLEs the EE-side ROM-to-IOP configuration copy; it does **not** execute the complete EE BIOS startup/kernel path. That is a plausible reason the real EE-side handoff/acknowledgement has not occurred, but it is not yet proven which handoff fields or transfer operation must be processed. Do not implement a guessed acknowledgement until the object and reset-code evidence identify it.
 
-- PC and instruction word for every instruction in the loop.
-- Register holding the current character pointer before and after its increment.
-- Register holding the exclusive end pointer (or the exact comparison limit used by the code).
-- Effective address and access width for every character load.
-- The loaded byte value, including whether it is NUL, CR, LF, or a printable character.
-- The exact IOP RAM byte range covering the configuration text, with a hex dump and ASCII view.
-- The BIOS ROMDIR entry offset/size for `IOPBTCONF`, and the exact destination address/size used when it is copied into IOP RAM.
+References used for protocol interpretation:
+- PS2TEK, BIOS boot process and IOPBOOT/LOADCORE descriptions: https://psi-rockin.github.io/ps2tek/index.html
+- PS2SDK, SIF status bits and SIFCMD initialization implementation: https://ps2dev.github.io/ps2sdk/sifman_8h.html and https://github.com/ps2dev/ps2sdk/blob/master/ee/kernel/src/sifcmd.c
 
-Compare the runtime buffer byte-for-byte with the ROM payload. Check the following failure modes explicitly:
+## Instrumentation already present in the branch
 
-1. Wrong source ROMDIR offset or file size.
-2. Wrong destination base or an off-by-one end pointer.
-3. Missing or extra NUL terminator.
-4. CR/LF handling or unexpected embedded NUL bytes.
-5. A pointer increment that advances past the final byte before the end comparison.
-6. A stale register value caused by load-delay or branch-delay handling.
-7. Buffer overlap or a later module copy overwriting the configuration text.
+- `iop_cpu_set_memory_read_trace()` records bounded guest data-load events with PC, original effective address, normalized physical address, width, raw value, and a pre-retirement GPR snapshot.
+- The retail runner arms this trace for runtime PCs `0x450..0x5A0`, which includes the reported `0x594` load. The callback records all 32 GPRs and nearby bytes/ASCII.
+- `ps2_iop_dump_pc_state()` records PC/next-PC, key GPRs, `SMFLAG`, `MSFLAG`, `IOP RAM[0x04]`, `IOP RAM[0x58]`, the object around the pointer in `IOP RAM[0x04]`, IOP SIF DMA channels, EE SIF DMA channels, FIFOs, timers, and nearby code.
+- The boot-config staging path compares the copied IOPBTCONF bytes against the BIOS ROM payload with `memcmp`; the 234-byte no-NUL payload is not terminated or normalized artificially.
 
-## ROM-to-RAM comparison tool
+These traces are designed to identify the real pointer/object and acknowledgement protocol. They are not a substitute for a successful current retail workflow run.
 
-`tools/dump_iop_boot_config.py` now preserves the raw `IOPBTCONF` payload and reports its exact ROMDIR offset, byte length, first NUL position, CR/LF counts, and leading/trailing bytes. It can compare the full ROM payload against a raw IOP RAM dump without stripping terminators or normalizing line endings:
+## Repository corrections made in this pass
 
-```sh
-python3 tools/dump_iop_boot_config.py scph77001-us.bin \
-  --runtime-iop-ram iop-ram.bin \
-  --config-address <captured-physical-iop-ram-offset>
-```
+1. Repaired `tests/test_iopbtconf_compare.py`: the SCPH-77001 fixture now contains actual LF bytes (not literal backslash-n text) and is exactly 234 bytes.
+2. Added `test_iopbtconf_compare.py` to `tests/run_tests.py`, so the normal regression suite invokes it.
+3. Corrected the default-branch retail workflow's BIOS secret from `PS2_BIOS_URL` to the configured `VICE_CITY_BIOS_URL`; otherwise the workflow could silently skip the BIOS and fail to produce the required RESET/IOP trace.
+4. Updated the retail workflow to preserve RESET-at-zero disassembly and the bounded retail trace as artifacts.
 
-The comparison reports an exact match or the first differing byte and its guest RAM address. The destination must be taken from the real runtime copy trace; do not assume an address from an earlier run.
+The eight comparison-test cases passed in an isolated logic check. This does **not** prove that the committed test module, the complete C/C++ suite, the BIOS boot probe, or GTA Vice City itself has passed. The GitHub integration currently returns no workflow-run ID or check status for the latest branch head, so no current CI result is claimed.
 
-Synthetic tests cover raw CR/LF/NUL preservation, exact-match comparison, first-mismatch reporting, and out-of-range RAM dump rejection. They are now part of `tests/run_tests.py`; execution on the current branch has not yet been confirmed.
+## Exact evidence required for the next fix
 
-## Bounded IOP data-read tracing now implemented
+Use the next successful retail workflow artifact to capture:
 
-The IOP CPU exposes `iop_cpu_set_memory_read_trace()`. It filters successful guest data-loads by normalized physical IOP address, uses an exclusive end bound, and enforces a caller-supplied event cap. Each callback receives:
+- RESET-at-zero disassembly around runtime PCs `0x00000540..0x000005B0`.
+- The exact instruction words and branch delay slots around `0x568` and `0x594`.
+- All GPR values at the `0x594` read, including the effective address and loaded value.
+- The complete aligned word dump of IOP RAM `0x1C40..0x1CE0`, plus a byte/ASCII view.
+- The value and history of IOP RAM word `0x04` from before the handoff pointer is published until the wait loop repeats.
+- `SMFLAG`, `MSFLAG`, `MSCOM`, `SMCOM`, EE/IOP SIF DMA channel state, and FIFO counts at the same point.
+- Whether EE code actually reads the object through the EE-visible IOP RAM window, and whether it sends any SIF DMA or SIF register writes before polling `CMDINIT`.
 
-- guest PC and original virtual/effective address,
-- normalized physical address,
-- access width and raw bus value (before LB/LH sign extension),
-- a pointer to the pre-retirement GPR snapshot.
+Only after those facts are known should the EE-side handoff be implemented. The target is the real sequence that lets IOPBOOT/LOADCORE continue and lets the IOP SIFCMD module initialize; not an injected flag or a skipped wait.
 
-The GPR snapshot is intentionally captured before the load destination retires, so it preserves the R3000A load-delay view. The caller can identify the current text pointer and end-boundary registers from the disassembly without hard-coding guessed register numbers into the CPU core. The trace count resets on CPU reset; tracing is disabled by default.
+## Current milestone status
 
-The IOP CPU harness now tests KSEG0 alias normalization, byte values, pointer/end GPR snapshots, the strict event cap, and trace-budget reset. This is a CPU-level instrumentation regression, not yet a captured retail BIOS trace. The retail runner has not yet been wired to configure this callback or emit a RAM dump.
-
-## Runtime trace path wired into the retail probe
-
-The repository's default-branch retail workflow now also runs on PR updates for this branch. It checks out the development branch, validates the real ELF/BIOS inputs, runs the full PS2 and runtime regression suites, saves RESET/IOPBOOT disassembly plus the raw BIOS config dump, and performs a bounded retail run with a 50-million EE instruction ceiling and 25-minute wall-clock timeout. Its diagnostics are uploaded as a workflow artifact; the workflow run is queried from the PR commit so the actual job outcome can be inspected rather than inferred from a local test.
-
-The IOP CPU's bounded load callback is now armed only while the runtime PC is in `0x450..0x5A0`. It watches the physical IOP RAM range with a 256-event cap and records the guest PC, virtual/effective address, normalized physical address, access width, raw loaded value, all 32 GPRs, and nearby bytes/ASCII. This lets the pointer and end-boundary registers be identified from the actual executed instructions, without assuming their register numbers.
-
-At the boot-config staging point, the runtime now verifies the copied `IOPBTCONF` bytes against the BIOS source with `memcmp` and reports source offset, size, destination, exclusive end, first NUL, CR/LF counts, and module count. The BIOS inspection tool accepts `--dump-raw` to emit the full payload as offset/hex/ASCII. The retail workflow now preserves the raw ROM payload, IOPBOOT disassembly, and a bounded filtered scan trace in `diagnostics/` after each run.
-
-The synthetic Python comparison suite was executed in the assistant's isolated test environment: **8 tests passed**, including the exact 234-byte no-NUL SCPH-77001 fixture. This is not a result from the repository's GitHub Actions runner. The C/C++ build, sanitizer harness, and actual retail boot remain pending until the pushed workflow run produces its evidence.
-
-## Required instrumentation and tests
-
-Add a bounded IOP memory-read trace for the scan address range. It must report the guest PC, virtual/effective address, normalized physical address, width, returned byte and current pointer/end values. Keep it disabled by default and cap the number of emitted events.
-
-Add a deterministic regression fixture containing a representative configuration string with:
-- ordinary module-name characters,
-- CR/LF line endings,
-- a final NUL terminator,
-- a final-byte boundary case,
-- a deliberately truncated/no-NUL case.
-
-The test must verify the pointer's exact termination condition and ensure no read occurs outside the declared buffer. Add separate tests for load-delay and branch-delay behavior if the trace shows either can affect the comparison.
-
-## Do not apply these fake fixes
-
-- Do not clear IOP RAM word `0x04` to escape the loop.
-- Do not force `SMFLAG`, `MSFLAG`, `SIFINIT/CMDINIT/BOOTEND`, or DMA completion.
-- Do not inject arbitrary bytes or jump directly to LOADCORE.
-- Do not enlarge the buffer or change the end pointer until the ROM payload and runtime copy have been compared.
-
-## Next milestone
-
-First prove the `IOPBTCONF` source-to-destination copy and the exact scan bounds. Fix only the demonstrated pointer, copy, byte-content, or CPU-delay defect. Then rerun the IOP BIOS probe and verify that IOPBOOT exits configuration scanning and proceeds to the next real boot stage. A successful game boot or title-screen arrival remains unverified until observed in a bounded retail run.
+- ROMDIR/IOPBTCONF byte facts: verified.
+- SYSMEM staging and next-module alignment: observed in the prior run.
+- Runtime handoff object semantics: incomplete.
+- EE-side BIOS handoff/acknowledgement: not implemented or verified.
+- SIFCMD initialization and `SMFLAG & 0x20000`: not reached in the prior run.
+- GTA Vice City title screen/gameplay: **not verified**.
