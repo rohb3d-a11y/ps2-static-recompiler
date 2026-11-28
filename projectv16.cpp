@@ -3841,15 +3841,15 @@ int main(int argc, char** argv) {
     if (g_iop_initialized) ps2_iop_run_steps(iop_step_budget, "post-ee");
     fprintf(stderr, "[ps2] final-v0=%016llX\\n", (unsigned long long)c.r[2].lo);
     gs_shutdown();
-    fprintf(stderr, "[ps2] SIF GetReg calls=%llu SMFLAG polls=%llu last-index=%u last-value=%08X current-SMFLAG=%08X\\n",
+    fprintf(stderr, "[ps2] SIF GetReg calls=%llu SMFLAG polls=%llu last-index=%u last-value=%08X current-SMFLAG=%08X\n",
             (unsigned long long)g_sif_getreg_calls,
             (unsigned long long)g_sif_smflag_polls,
             g_sif_getreg_last_index, g_sif_getreg_last_value,
             sif_get_reg(&g_sif, SIF_LEGACY_REG_SMFLAG));
-    fprintf(stderr, "[ps2] run finished: unimplemented=%u unmapped-mmio=%u strict=%d syscalls=%u exceptions=%u traced-mmio=%u\\n",
+    fprintf(stderr, "[ps2] run finished: unimplemented=%u unmapped-mmio=%u strict=%d syscalls=%u exceptions=%u traced-mmio=%u\n",
             g_unimpl_count, g_hw_unmapped_count, g_strict_mode,
             g_syscall_count, g_exception_count, g_mmio_trace_count);
-    fprintf(stderr, "[ps2] findaddress-index builds=%llu hits=%llu iop-gen=%llu spr-gen=%llu\\n",
+    fprintf(stderr, "[ps2] findaddress-index builds=%llu hits=%llu iop-gen=%llu spr-gen=%llu\n",
             (unsigned long long)g_findaddress_cache_builds,
             (unsigned long long)g_findaddress_cache_hits,
             (unsigned long long)g_findaddress_iop_generation,
