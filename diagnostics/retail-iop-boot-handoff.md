@@ -94,6 +94,17 @@ Relevant protocol facts:
 
 This is now a known functional gap, not a speculative boot flag issue. The next implementation should be split into independently testable parts: (1) EE SIF0 chain/tag receiver including TTE, (2) EE SIF1 transfer-descriptor/tag emission, (3) IOP SIF DMA FIFO backpressure and resume, and (4) IOP DICR2/tag IRQ propagation. Do not mark SIF DMA complete based solely on the current linear harness.
 
+## EE SIF FIFO wakeup correction
+
+Source review found two concrete scheduler gaps in the linear FIFO bridge:
+
+1. If EE SIF0 had already started while its FIFO was empty, a later IOP DMA write could populate SIF0 without re-running the EE receive service. The IOP DMA register-write path now services the EE SIF DMA after the IOP DMA engine has had a chance to produce/consume FIFO data.
+2. If an EE SIF channel was started while D_CTRL.DMAE was clear, setting DMAE later did not restart the pending channel. The D_CTRL write path now services pending EE SIF channels on the disabled-to-enabled transition.
+
+The runtime harness was reordered to exercise both cases: SIF1 waits while global EE DMA is disabled and resumes when D_CTRL.DMAE becomes set; SIF0 starts before its IOP sender and resumes when IOP DMA writes the FIFO. The harness still explicitly labels itself a linear FIFO test; it does not claim chain/tag-mode or DICR2 fidelity.
+
+These changes are committed, but no compile/test result is claimed until a workflow run or local test output is available.
+
 ## Exact evidence required for the next fix
 
 Use the next successful retail workflow artifact to capture:
