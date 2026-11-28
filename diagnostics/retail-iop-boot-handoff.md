@@ -170,6 +170,19 @@ The tail of RESET disassembly identifies the actual module-selection mechanism:
 
 This establishes the next concrete check for the live probe: does execution reach the scanner at `0x2680`, does it return the entry corresponding to ROM offset `0x4A000`, and does the CPU jump to `0xBFC4A000`?
 
+## IOPBOOT ROM error sentinel at offset 0x134
+
+The ROM disassembly of IOPBOOT (ROM offset 0x4A000, virtual base 0xBFC4A000) exposes a concrete fatal path at module-relative offset 0x134:
+
+- At `0xBFC4A12C`, `lui v1,0x8000` forms address `0x80000000`.
+- At `0xBFC4A130`, `addiu v0,zero,1` sets value 1.
+- At `0xBFC4A134`, `sb v0,0(v1)` writes byte 1 to the first IOP RAM byte.
+- At `0xBFC4A138`, `j 0xBFC4A134` loops forever.
+
+The branch reaches this sentinel when both checks at `0xBFC4A108` and `0xBFC4A128` fall through (both return values are zero); otherwise execution branches to `0xBFC4A140` and continues. This is a useful exact marker for the live IOP BIOS trace. It is not the same instruction sequence as the separately reported runtime PC `0x00000134` / `AFC20058`, so keep the two addresses distinct unless the trace proves a relocation.
+
+The success-side code beginning at `0xBFC4A140` loads pointers from the stack and scans a bounded byte range for control characters (`LB` + `SLTI 32`), which may be part of string/config processing. The called routines at `0xBFC4AD58` and `0xBFC4A578` need separate argument/return analysis before assigning them semantic names.
+
 ## Exact evidence required for the next fix
 
 Use the next successful retail workflow artifact to capture:
