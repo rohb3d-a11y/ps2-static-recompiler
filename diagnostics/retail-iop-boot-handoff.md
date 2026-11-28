@@ -101,7 +101,7 @@ The IOP CPU's bounded load callback is now armed only while the runtime PC is in
 
 At the boot-config staging point, the runtime now verifies the copied `IOPBTCONF` bytes against the BIOS source with `memcmp` and reports source offset, size, destination, exclusive end, first NUL, CR/LF counts, and module count. The BIOS inspection tool accepts `--dump-raw` to emit the full payload as offset/hex/ASCII. The retail workflow now preserves the raw ROM payload, IOPBOOT disassembly, and a bounded filtered scan trace in `diagnostics/` after each run.
 
-The synthetic Python comparison suite was executed in the assistant's isolated test environment: **7 tests passed**. This is not a result from the repository's GitHub Actions runner. The C/C++ build, sanitizer harness, and actual retail boot remain pending until the pushed workflow run produces its evidence.
+The synthetic Python comparison suite was executed in the assistant's isolated test environment: **8 tests passed**, including the exact 234-byte no-NUL SCPH-77001 fixture. This is not a result from the repository's GitHub Actions runner. The C/C++ build, sanitizer harness, and actual retail boot remain pending until the pushed workflow run produces its evidence.
 
 ## Required instrumentation and tests
 
