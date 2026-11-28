@@ -1755,6 +1755,7 @@ static u32 g_iop_exc_last_cause = UINT32_MAX, g_iop_exc_last_status = UINT32_MAX
 static u64 g_iop_exc_repeated = 0u;
 static u32 g_iop_exc_unique_emitted = 0u;
 static int g_iop_exc_suppression_reported = 0;
+static int g_iop_exc_last_emitted = 0;
 static IOPIrxRegistry g_iop_exports;
 static IOPElfImage g_iop_modules[IOP_IRX_MAX_MODULES];
 static u32 g_iop_module_count = 0u;
@@ -3535,7 +3536,10 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
                     g_iop_exc_last_bad = bad;
                     g_iop_exc_last_cause = cause;
                     g_iop_exc_last_status = status_reg;
-                    if (should_trace && g_iop_exc_unique_emitted < 32u) {
+                    g_iop_exc_last_emitted = 0;
+                }
+                if (should_trace && !g_iop_exc_last_emitted) {
+                    if (g_iop_exc_unique_emitted < 32u) {
                         const unsigned op = instruction >> 26;
                         const unsigned rs = (instruction >> 21) & 31u;
                         const unsigned rt = (instruction >> 16) & 31u;
@@ -3546,7 +3550,8 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
                             cause, status_reg, bad, g_iop_cpu.pc,
                             (cause >> 31) & 1u);
                         ++g_iop_exc_unique_emitted;
-                    } else if (should_trace && !g_iop_exc_suppression_reported) {
+                        g_iop_exc_last_emitted = 1;
+                    } else if (!g_iop_exc_suppression_reported) {
                         fprintf(stderr, "[iop:exception] further unique exception signatures suppressed (counting continues)\\n");
                         g_iop_exc_suppression_reported = 1;
                     }
