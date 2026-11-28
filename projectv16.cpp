@@ -3661,6 +3661,24 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
         ++executed;
         /* Focused BIOS boot-path trace: expose register/branch evolution while
            IOPBOOT parses IOPBTCONF and enters module loading. */
+        if (g_iop_trace && pc >= 0x00001800u && pc < 0x00001C00u) {
+            static u32 iop_boot_helper_trace = 0u;
+            if (iop_boot_helper_trace < 160u) {
+                const u32 ins = g_iop_cpu.last_instruction;
+                fprintf(stderr,
+                    "[iop:boot-helper-path] n=%llu pc=%08X ins=%08X next=%08X result=%u "
+                    "v0=%08X v1=%08X a0=%08X a1=%08X a2=%08X a3=%08X "
+                    "t0=%08X t1=%08X s0=%08X s1=%08X sp=%08X ra=%08X "
+                    "pre-a0=%08X pre-a1=%08X pre-a2=%08X pre-a3=%08X\\n",
+                    (unsigned long long)executed, pc, ins, g_iop_cpu.next_pc,
+                    (unsigned)result, g_iop_cpu.r[2], g_iop_cpu.r[3],
+                    g_iop_cpu.r[4], g_iop_cpu.r[5], g_iop_cpu.r[6], g_iop_cpu.r[7],
+                    g_iop_cpu.r[8], g_iop_cpu.r[9], g_iop_cpu.r[16], g_iop_cpu.r[17],
+                    g_iop_cpu.r[29], g_iop_cpu.r[31], pre_regs[4], pre_regs[5],
+                    pre_regs[6], pre_regs[7]);
+                ++iop_boot_helper_trace;
+            }
+        }
         if (g_iop_trace && pc >= 0x00000600u && pc < 0x00000D00u &&
             g_iop_boot_loop_trace < 128u) {
             const u32 ins = g_iop_cpu.last_instruction;
