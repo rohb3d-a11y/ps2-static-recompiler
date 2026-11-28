@@ -39,6 +39,13 @@ typedef struct {
     uint32_t i_stat, i_mask, i_ctrl;
     uint32_t timer_count[6], timer_mode[6], timer_target[6];
     uint32_t cycles;
+    /* R3000A one-instruction load delay. Register writes by the following
+       instruction take precedence over the delayed load to the same GPR. */
+    uint32_t load_delay_value;
+    uint8_t load_delay_reg;
+    uint8_t load_delay_pending;
+    uint8_t instruction_write_reg;
+    uint8_t load_delay_reserved;
     uint32_t last_instruction;
     uint32_t last_exception;
     uint32_t last_bad_vaddr;
