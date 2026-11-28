@@ -105,6 +105,10 @@ def main() -> int:
             0x3C060010,       # lui a2,0x0010
             0x34C60100,       # ori a2,a2,0x0100
             0x24030083, 0x0000000C,
+            0x3C080010,       # unrelated RAM write must not flush the pointer index
+            0x35080180,
+            0x24090007,
+            0xAD090000,
             0x24440004,       # addiu a0,v0,4 -> next virtual occurrence
             0x3C058008, 0x3C060010, 0x34C60100,
             0x24030083, 0x0000000C,
