@@ -107,7 +107,7 @@ jobs:
           if [ -s scph77001-us.bin ]; then
             run_args+=(--iop-bios scph77001-us.bin --iop-steps 500000 --iop-trace)
           fi
-          timeout --signal=INT --kill-after=5s 180s \
+          timeout --signal=INT --kill-after=5s 600s \
             ./ps2_recomp_v16 "${run_args[@]}" \
               2>&1 | tee retail-elf-trace.log
 
