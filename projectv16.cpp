@@ -1369,9 +1369,7 @@ void hw_write128(u32 vaddr, R128 v);
         if ((u64)p + sizeof(T) <= PS2_RAM_SIZE) { T v; memcpy(&v, ps2_ram + p, sizeof v); return v; } \
         return (T)hw_read(a, SZ); \
     }
-static inline void ps2_ram_write_mark(void) {
-    if (++g_ps2_ram_write_generation == 0u) g_ps2_ram_write_generation = 1u;
-}
+void ps2_ram_write_mark(void);
 #define DEF_WR(N, T, SZ) \
     static inline void wr##N(u32 a, T v) { \
         if (PS2_IS_SPR(a)) { hw_write(a, v, SZ); return; } \
@@ -1769,6 +1767,9 @@ static int g_trace_syscalls = 0, g_trace_exceptions = 0, g_trace_mmio = 0;
 static u32 g_guest_pc = 0;
 static u64 g_ee_loop_count = 0, g_ee_loop_budget = 0;
 u64 g_ee_instruction_budget = 0;
+void ps2_ram_write_mark(void) {
+    if (++g_ps2_ram_write_generation == 0u) g_ps2_ram_write_generation = 1u;
+}
 static u64 g_ee_instruction_count = 0;
 static u32 g_ps2_call_depth = 0;
 static u32 g_syscall_count = 0, g_exception_count = 0, g_mmio_trace_count = 0;
