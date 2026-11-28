@@ -3466,6 +3466,71 @@ static int ps2_iop_read_file(const char* path, u8** bytes, size_t* size) {
     return 1;
 }
 
+static u32 ps2_iop_rom_read_le32(const u8* p) {
+    return (u32)p[0] | ((u32)p[1] << 8) | ((u32)p[2] << 16) | ((u32)p[3] << 24);
+}
+
+/* Locate a file in the BIOS ROMDIR. ROM files are concatenated in entry order;
+   the first RESET entry's size must land exactly on the ROMDIR table. */
+static int ps2_iop_bios_find_rom_file(const char* wanted, u32* file_offset, u32* file_size) {
+    static const u8 reset_name[6] = { 'R', 'E', 'S', 'E', 'T', 0u };
+    const u8* romdir = NULL;
+    if (!g_iop_bios || g_iop_bios_size < 16u || !wanted || !*wanted ||
+        !file_offset || !file_size) return 0;
+    for (size_t i = 0u; i + sizeof(reset_name) <= g_iop_bios_size; ++i) {
+        if (memcmp(g_iop_bios + i, reset_name, sizeof(reset_name)) == 0) {
+            romdir = g_iop_bios + i;
+            break;
+        }
+    }
+    if (!romdir) return 0;
+    const u32 romdir_offset = (u32)(romdir - g_iop_bios);
+    u64 data_offset = 0u;
+    for (u32 index = 0u; index < 4096u; ++index) {
+        const u8* entry = romdir + (size_t)index * 16u;
+        if ((u64)(entry - g_iop_bios) + 16u > g_iop_bios_size) return 0;
+        if (entry[0] == 0u) break;
+        char name[11];
+        memcpy(name, entry, 10u);
+        name[10] = '\0';
+        const u32 size = ps2_iop_rom_read_le32(entry + 12u);
+        if (data_offset + size > g_iop_bios_size) return 0;
+        if (index == 0u && (strcmp(name, "RESET") != 0 || size != romdir_offset))
+            return 0;
+        if (strcmp(name, wanted) == 0) {
+            *file_offset = (u32)data_offset;
+            *file_size = size;
+            return size != 0u;
+        }
+        data_offset += size;
+    }
+    return 0;
+}
+
+/* The retail IOPBOOT entry receives the IOPBTCONF buffer at 0x20020 and
+   polls the adjacent size word at RAM offset 0x58 before parsing it. This
+   reproduces the EE BIOS ROM-to-IOP staging transfer from the actual ROMDIR. */
+static int ps2_iop_stage_boot_config(void) {
+    u32 offset = 0u, size = 0u;
+    const u32 config_address = 0x00020020u;
+    if (!ps2_iop_bios_find_rom_file("IOPBTCONF", &offset, &size)) {
+        fprintf(stderr, "[iop:boot-config] IOPBTCONF not found in BIOS ROMDIR\\n");
+        return 0;
+    }
+    if (size < 17u || (u64)config_address + size > sizeof(g_sif.iop_ram) ||
+        (u64)0x58u + sizeof(size) > sizeof(g_sif.iop_ram)) {
+        fprintf(stderr, "[iop:boot-config] invalid IOPBTCONF range offset=%08X size=%08X\\n",
+                offset, size);
+        return 0;
+    }
+    memcpy(g_sif.iop_ram + config_address, g_iop_bios + offset, size);
+    memcpy(g_sif.iop_ram + 0x58u, &size, sizeof(size));
+    ps2_iop_ram_write_mark();
+    fprintf(stderr, "[iop:boot-config] staged IOPBTCONF rom=%08X size=%u at=%08X size-word=00000058\\n",
+            offset, size, config_address);
+    return 1;
+}
+
 int ps2_iop_boot(const char* bios_path) {
     IOPBus bus;
     if (!bios_path || !*bios_path) return -1;
@@ -3479,6 +3544,8 @@ int ps2_iop_boot(const char* bios_path) {
     memset(g_iop_modules, 0, sizeof(g_iop_modules));
     g_iop_module_count = 0u;
     g_iop_module_cursor = 0x00010000u;
+    if (!ps2_iop_stage_boot_config())
+        fprintf(stderr, "[iop:boot-config] warning: continuing without staged IOPBTCONF\\n");
     bus.opaque = NULL;
     bus.read = ps2_iop_bus_read;
     bus.write = ps2_iop_bus_write;
