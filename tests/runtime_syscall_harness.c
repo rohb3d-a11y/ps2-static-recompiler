@@ -64,20 +64,24 @@ int main(void) {
         if (ps2_find_address(4u, 0x00100000u, word) != 0u) return 31;
         if (ps2_find_address(0x00100000u, 0x02000000u, word) != data_phys) return 32;
 
-        /* FindAddress compares pointer values by EE physical alias, not only
-           byte-for-byte equality. Cover both alias directions and cache rebuild. */
+        /* FindAddress compares stored words exactly. KSEG aliases apply to
+           scan addresses, not to pointer values stored in guest memory. */
         {
             const u32 alias_addr = 0x00438800u;
             wr32(alias_addr, 0x81234560u);
-            if (ps2_find_address(alias_addr, alias_addr + 4u, 0x01234560u) != alias_addr) return 49;
+            if (ps2_find_address(alias_addr, alias_addr + 4u, 0x81234560u) != alias_addr) return 49;
+            if (ps2_find_address(alias_addr, alias_addr + 4u, 0x01234560u) != 0u) return 50;
 
             wr32(alias_addr + 4u, 0x01234564u);
-            if (ps2_find_address(alias_addr + 4u, alias_addr + 8u, 0x81234564u) != alias_addr + 4u) return 50;
+            if (ps2_find_address(alias_addr + 4u, alias_addr + 8u, 0x01234564u) != alias_addr + 4u) return 51;
+            if (ps2_find_address(alias_addr + 4u, alias_addr + 8u, 0x81234564u) != 0u) return 52;
 
             const u32 cache_addr = alias_addr + 0x10u;
-            if (ps2_find_address(cache_addr, cache_addr + 4u, 0x81234568u) != 0u) return 51;
+            if (ps2_find_address(cache_addr, cache_addr + 4u, 0x81234568u) != 0u) return 53;
+            wr32(cache_addr, 0x81234568u);
+            if (ps2_find_address(cache_addr, cache_addr + 4u, 0x81234568u) != cache_addr) return 54;
             wr32(cache_addr, 0x01234568u);
-            if (ps2_find_address(cache_addr, cache_addr + 4u, 0x81234568u) != cache_addr) return 52;
+            if (ps2_find_address(cache_addr, cache_addr + 4u, 0x81234568u) != 0u) return 55;
         }
 
         /* Guest-side table writes are immediately visible to syscall dispatch. */
