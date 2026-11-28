@@ -549,6 +549,7 @@ vcall_text = "\n".join(p.read_text() for p in [vcall_out / "ps2_recompiled.c", *
 if vcall_text.count("ps2_vu0_call(c,") != 2:
     raise SystemExit("Translator did not emit both VU0 micro-call helpers")
 run(["python3", ROOT / "tests" / "test_vcall_decode.py"])
+run(["python3", ROOT / "tests" / "test_iopbtconf_compare.py"])
 
 report = ROOT / "VERIFICATION.txt"
 report.write_text(
