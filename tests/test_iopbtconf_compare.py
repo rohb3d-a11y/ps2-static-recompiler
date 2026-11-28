@@ -55,6 +55,26 @@ class IopBootConfigComparisonTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             module_payload([], b"", "IOPBTCONF")
 
+    def test_scpH77001_iopbtconf_payload_is_234_bytes_without_nul(self) -> None:
+        payload = (
+            b"@800\\nSYSMEM\\nLOADCORE\\nEXCEPMAN\\nINTRMANP\\nINTRMANI\\n"
+            b"SSBUSC\\nDMACMAN\\nTIMEMANP\\nTIMEMANI\\nSYSCLIB\\nHEAPLIB\\n"
+            b"EECONF\\nTHREADMAN\\nVBLANK\\nIOMAN\\nMODLOAD\\nROMDRV\\n"
+            b"STDIO\\nSIFMAN\\nIGREETING\\nSIFCMD\\nREBOOT\\nLOADFILE\\n"
+            b"CDVDMAN\\nCDVDFSV\\nSIFINIT\\nFILEIO\\nSECRMAN\\nEESYNC\\n"
+        )
+        self.assertEqual(len(payload), 234)
+        self.assertEqual(payload.count(b"\\n"), 30)
+        self.assertNotIn(b"\\x00", payload)
+        self.assertEqual(len(payload.splitlines()), 30)
+        self.assertEqual(sum(line[:1].isupper() for line in payload.splitlines()), 29)
+        ram = bytearray(0x40000)
+        destination = 0x20020
+        ram[destination:destination + len(payload)] = payload
+        actual, mismatch = compare_runtime_payload(payload, bytes(ram), destination)
+        self.assertEqual(actual, payload)
+        self.assertIsNone(mismatch)
+
     def test_exact_runtime_match_includes_final_nul(self) -> None:
         payload = b"Module_Manager\r\nSIFMAN\x00"
         ram = bytearray(0x40000)
