@@ -3337,8 +3337,10 @@ static void ps2_iop_config_write_trace(void* opaque, u32 pc,
     (void)opaque;
     static u32 emitted = 0u;
     const int low_memory = physical_address < 0x80u;
+    const int loadcore_wait_code = physical_address >= 0x500u && physical_address < 0x600u;
     const int module_manager = physical_address >= 0x1C60u && physical_address < 0x1CE0u;
-    if (!g_iop_trace || !gpr || emitted >= 512u || (!low_memory && !module_manager)) return;
+    if (!g_iop_trace || !gpr || emitted >= 512u ||
+        (!low_memory && !loadcore_wait_code && !module_manager)) return;
     ++emitted;
     fprintf(stderr,
         "[iop:config-write] n=%u pc=%08X va=%08X phys=%08X width=%u value=%08X",
