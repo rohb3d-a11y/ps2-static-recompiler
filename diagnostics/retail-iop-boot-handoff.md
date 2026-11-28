@@ -56,6 +56,20 @@ Compare the runtime buffer byte-for-byte with the ROM payload. Check the followi
 6. A stale register value caused by load-delay or branch-delay handling.
 7. Buffer overlap or a later module copy overwriting the configuration text.
 
+## ROM-to-RAM comparison tool
+
+`tools/dump_iop_boot_config.py` now preserves the raw `IOPBTCONF` payload and reports its exact ROMDIR offset, byte length, first NUL position, CR/LF counts, and leading/trailing bytes. It can compare the full ROM payload against a raw IOP RAM dump without stripping terminators or normalizing line endings:
+
+```sh
+python3 tools/dump_iop_boot_config.py scph77001-us.bin \
+  --runtime-iop-ram iop-ram.bin \
+  --config-address <captured-physical-iop-ram-offset>
+```
+
+The comparison reports an exact match or the first differing byte and its guest RAM address. The destination must be taken from the real runtime copy trace; do not assume an address from an earlier run.
+
+Synthetic tests cover raw CR/LF/NUL preservation, exact-match comparison, first-mismatch reporting, and out-of-range RAM dump rejection. They are now part of `tests/run_tests.py`; execution on the current branch has not yet been confirmed.
+
 ## Required instrumentation and tests
 
 Add a bounded IOP memory-read trace for the scan address range. It must report the guest PC, virtual/effective address, normalized physical address, width, returned byte and current pointer/end values. Keep it disabled by default and cap the number of emitted events.
