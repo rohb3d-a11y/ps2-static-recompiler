@@ -62,7 +62,7 @@ def parse_bios(path: Path) -> tuple[list[RomEntry], bytes]:
 def module_payload(entries: list[RomEntry], bios: bytes, name: str) -> tuple[int, bytes]:
     entry = next((item for item in entries if item[0] == name), None)
     if entry is None:
-        raise ValueError(f"{name} is not present in BIOS ROMDIR")
+        raise KeyError(name)
     _, offset, size, _, _ = entry
     end = offset + size
     if offset < 0 or end > len(bios):
@@ -130,7 +130,7 @@ def main() -> int:
     for target in ("IOPBTCONF", "IOPBTCON2"):
         try:
             offset, payload = module_payload(entries, data, target)
-        except ValueError:
+        except KeyError:
             print(f"\n[{target}] not present")
             continue
 
