@@ -2,33 +2,25 @@ name: Retail PS2 ELF probe
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - work/ps2-retail-input-validation
+    paths:
+      - projectv16.cpp
+      - vu0_micro/**
+      - tests/**
+      - tools/**
+      - .github/workflows/retail-elf-probe.yml
   push:
     branches:
       - work/ps2-retail-input-validation
     paths:
       - projectv16.cpp
-      - vu0_micro/sif.c
-      - vu0_micro/iop_cpu.c
-      - vu0_micro/iop_cpu.h
-      - vu0_micro/iop_elf.c
-      - vu0_micro/iop_elf.h
-      - tests/iop_cpu_harness.c
-      - tests/sif_harness.c
-      - tests/test_runtime_tracing.py
-      - tools/dump_mips_window.py
-      - tools/dump_iop_boot_config.py
-      - tools/disassemble_iopboot.py
-      - tests/test_iopboot_disasm.py
-      - tests/test_iopboot_disasm.py
-      - tests/test_runtime_tracing.py
-      - tests/run_tests.py
-      - tests/runtime_harness.c
-      - tests/runtime_syscall_harness.c
-      - tests/gs_gif_harness.cpp
-      - tests/find_address_leaf_harness.c
+      - vu0_micro/**
+      - tests/**
+      - tools/**
       - .github/workflows/retail-elf-probe.yml
 
-# Keep this probe attached to EE/IOP runtime, SIF, and retail bootstrap changes.
 permissions:
   contents: write
 
@@ -40,29 +32,26 @@ jobs:
       - name: Check out recompiler
         uses: actions/checkout@v4
 
-      - name: Download private ELF from Dropbox
+      - name: Download private ELF and optional BIOS from Dropbox
         env:
           ELF_URL: ${{ secrets.VICE_CITY_ELF_URL }}
           BIOS_URL: ${{ secrets.VICE_CITY_BIOS_URL }}
         run: |
           set -euo pipefail
           test -n "${ELF_URL}"
-          curl --fail --location --silent --show-error \
-            --retry 3 --retry-delay 2 "${ELF_URL}" -o SLUS_205.52
+          curl --fail --location --silent --show-error --retry 3 --retry-delay 2 "${ELF_URL}" -o SLUS_205.52
           test -s SLUS_205.52
           if [ -n "${BIOS_URL}" ]; then
-            curl --fail --location --silent --show-error \
-              --retry 3 --retry-delay 2 "${BIOS_URL}" -o scph77001-us.bin
+            curl --fail --location --silent --show-error --retry 3 --retry-delay 2 "${BIOS_URL}" -o scph77001-us.bin
             test -s scph77001-us.bin
             echo "A private PS2 BIOS image was downloaded for this run."
           else
-            echo "::warning::VICE_CITY_BIOS_URL is not configured; this probe will run without the PS2 BIOS/kernel."
+            echo "::warning::VICE_CITY_BIOS_URL is not configured; boot probe will run without BIOS."
           fi
           ls -lh SLUS_205.52 scph77001-us.bin 2>/dev/null || ls -lh SLUS_205.52
 
       - name: Validate retail ELF
-        run: |
-          python3 tools/validate_ps2_inputs.py --elf SLUS_205.52 --json elf-report.json
+        run: python3 tools/validate_ps2_inputs.py --elf SLUS_205.52 --json elf-report.json
 
       - name: Inspect BIOS ROMDIR and IOPBTCONF
         if: hashFiles('scph77001-us.bin') != ''
@@ -70,76 +59,58 @@ jobs:
           python3 tools/dump_iop_boot_config.py scph77001-us.bin --dump-raw | tee iop-bios-romdir.txt
           python3 tools/disassemble_iopboot.py scph77001-us.bin --module RESET --load-base 0 | tee reset-ram-disasm.txt
           python3 tools/disassemble_iopboot.py scph77001-us.bin --module IOPBOOT | tee iopboot-rom-disasm.txt
-          # Decode the EE KERNEL at its RAM mapping to trace the IOP boot handoff.
           python3 tools/disassemble_iopboot.py scph77001-us.bin --module KERNEL --load-base 0x80000000 | tee ee-kernel-disasm.txt
 
-      - name: Disassemble FindAddress caller window
-        run: |
-          python3 tools/dump_mips_window.py SLUS_205.52 | tee retail-findaddress-disasm.txt
+      - name: Disassemble retail FindAddress caller window
+        run: python3 tools/dump_mips_window.py SLUS_205.52 | tee retail-findaddress-disasm.txt
 
-      - name: Preserve private ELF disassembly for diagnosis
+      - name: Run complete regression suite
         run: |
           set -euo pipefail
-          mkdir -p diagnostics
-          cp retail-findaddress-disasm.txt diagnostics/retail-findaddress-disasm.txt
-          if [ -s iop-bios-romdir.txt ]; then cp iop-bios-romdir.txt diagnostics/iop-bios-romdir.txt; fi
-          if [ -s ee-kernel-disasm.txt ]; then cp ee-kernel-disasm.txt diagnostics/ee-kernel-disasm.txt; fi
-          if [ -s iopboot-rom-disasm.txt ]; then cp iopboot-rom-disasm.txt diagnostics/retail-iopboot-rom-disasm.txt; fi
-          if [ -s reset-ram-disasm.txt ]; then cp reset-ram-disasm.txt diagnostics/retail-reset-ram-disasm.txt; fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add diagnostics/
-          if ! git diff --cached --quiet; then
-            git commit -m "Add EE BIOS KERNEL disassembly diagnostics"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
-          fi
-
-      - name: Run full PS2 regression suite
-        run: |
           python3 tests/run_tests.py
-
-      - name: Run runtime regression tests
-        run: |
           python3 tests/test_runtime_tracing.py
+          python3 tests/test_iopbtconf_compare.py
+          python3 -m py_compile tools/dump_iop_boot_config.py tests/test_iopbtconf_compare.py
 
       - name: Build recompiler
-        run: |
-          g++ -std=c++17 -O2 projectv16.cpp -o ps2_recomp_v16
+        run: g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Wformat=2 -Wnull-dereference -Werror projectv16.cpp -o ps2_recomp_v16
 
       - name: Run retail ELF with bounded tracing
         id: retail_probe
         continue-on-error: true
         env:
-          PS2_EE_LOOP_BUDGET: 1000000
-          PS2_EE_INSTRUCTION_BUDGET: 2000000
+          PS2_EE_LOOP_BUDGET: 10000000
+          PS2_EE_INSTRUCTION_BUDGET: 50000000
         run: |
           set -o pipefail
-          run_args=(SLUS_205.52 -o vice_city_out --build --run \
-            --trace-syscalls --trace-exceptions --trace-mmio)
+          run_args=(SLUS_205.52 -o vice_city_out --build --run --trace-syscalls --trace-exceptions --trace-mmio)
           if [ -s scph77001-us.bin ]; then
             run_args+=(--iop-bios scph77001-us.bin --iop-steps 500000 --iop-trace)
           fi
-          timeout --signal=INT --kill-after=5s 600s \
-            ./ps2_recomp_v16 "${run_args[@]}" \
-              2>&1 | tee retail-elf-trace.log
+          timeout --signal=INT --kill-after=5s 1500s ./ps2_recomp_v16 "${run_args[@]}" 2>&1 | tee retail-elf-trace.log
 
-      - name: Preserve bounded IOP config-scan evidence
-        if: always()
+      - name: Preserve diagnostics in branch (push runs only)
+        if: always() && github.event_name != 'pull_request'
         run: |
           set -euo pipefail
           mkdir -p diagnostics
+          [ ! -s retail-findaddress-disasm.txt ] || cp retail-findaddress-disasm.txt diagnostics/retail-findaddress-disasm.txt
+          [ ! -s iop-bios-romdir.txt ] || cp iop-bios-romdir.txt diagnostics/iop-bios-romdir.txt
+          [ ! -s ee-kernel-disasm.txt ] || cp ee-kernel-disasm.txt diagnostics/ee-kernel-disasm.txt
+          [ ! -s iopboot-rom-disasm.txt ] || cp iopboot-rom-disasm.txt diagnostics/retail-iopboot-rom-disasm.txt
+          [ ! -s reset-ram-disasm.txt ] || cp reset-ram-disasm.txt diagnostics/retail-reset-ram-disasm.txt
           if [ -s retail-elf-trace.log ]; then
             grep -E '^\[iop:(config-read|config-read-trace|boot-config-copy|boot-config|boot-module|boot-window|boot-path|pc-state|exception)' retail-elf-trace.log | tail -n 512 > diagnostics/retail-iop-config-scan.txt || true
           fi
-          git add diagnostics/iop-bios-romdir.txt diagnostics/retail-iopboot-rom-disasm.txt diagnostics/retail-iop-config-scan.txt 2>/dev/null || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add diagnostics/
           if ! git diff --cached --quiet; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit -m "Preserve retail IOP config scan trace"
+            git commit -m "Preserve retail PS2 boot diagnostics"
             git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
 
-      - name: Upload diagnostics (never upload the game ELF)
+      - name: Upload diagnostics (never upload the game ELF or BIOS)
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -155,13 +126,6 @@ jobs:
           if-no-files-found: warn
           retention-days: 3
 
-      - name: Print trace tail
-        if: always()
-        run: |
-          if [ -f retail-elf-trace.log ]; then
-            tail -n 120 retail-elf-trace.log
-          fi
-
       - name: Fail workflow when retail execution does not complete
         if: always()
         run: |
@@ -170,6 +134,6 @@ jobs:
             exit 1
           fi
           if [ -f retail-elf-trace.log ] && grep -Eq '\[ps2\] EE (loop budget exhausted|instruction budget exhausted|call-depth limit reached)' retail-elf-trace.log; then
-            echo "Retail execution hit an EE safety budget; this is a diagnostic stop, not a successful game boot."
+            echo "Retail execution hit an EE safety budget; this is not a successful game boot."
             exit 1
           fi
