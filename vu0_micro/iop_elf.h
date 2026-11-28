@@ -65,6 +65,9 @@ IOPElfResult iop_elf_load(const uint8_t *file, size_t file_size,
                           void *resolve_opaque,
                           IOPElfImage *image);
 
+int iop_elf_align_module_address(uint32_t end_address,
+                                  uint32_t *aligned_address);
+
 IOPElfResult iop_irx_register_exports(uint8_t *iop_ram, size_t ram_size,
                                       const IOPElfImage *image,
                                       IOPIrxRegistry *registry);

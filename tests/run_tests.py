@@ -403,6 +403,17 @@ run([iop_cpu_test], env={**os.environ,
                          "ASAN_OPTIONS": "detect_leaks=0:halt_on_error=1",
                          "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1"})
 
+# IOP ELF/IRX loader regression: relocations, module imports/exports and ROM module alignment.
+iop_elf_test = BUILD / "iop_elf_test"
+run([gcc, "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Wpedantic",
+     "-Wconversion", "-Wshadow", "-Wformat=2", "-Werror",
+     "-fsanitize=address,undefined", "-fno-omit-frame-pointer",
+     "-I", ROOT / "vu0_micro", ROOT / "vu0_micro/iop_elf.c",
+     TESTS / "iop_elf_harness.c", "-o", iop_elf_test])
+run([iop_elf_test], env={**os.environ,
+                         "ASAN_OPTIONS": "detect_leaks=0:halt_on_error=1",
+                         "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1"})
+
 # SetupThread/SetupHeap/EndOfHeap are covered in runtime_harness. SetSyscall must
 # invoke a translated guest callback, including KSEG0 function-pointer aliases.
 custom_handler_elf = BUILD / "syscall_custom_handler.elf"

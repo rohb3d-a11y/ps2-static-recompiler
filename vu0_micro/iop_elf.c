@@ -641,6 +641,14 @@ IOPElfResult iop_irx_resolve_imports(uint8_t *iop_ram, size_t ram_size,
     return IOP_ELF_OK;
 }
 
+
+/* IOPBTCONF module payloads after the first module start on 256-byte boundaries. */
+int iop_elf_align_module_address(uint32_t end_address, uint32_t *aligned_address) {
+    if (!aligned_address || end_address > UINT32_MAX - 0xFFu) return 0;
+    *aligned_address = (end_address + 0xFFu) & ~0xFFu;
+    return 1;
+}
+
 const char *iop_elf_result_string(IOPElfResult result) {
     switch (result) {
     case IOP_ELF_OK: return "ok";

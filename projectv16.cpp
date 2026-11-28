@@ -3548,7 +3548,7 @@ static u32 ps2_iop_count_boot_modules(const u8* config, u32 size) {
    used by the runtime IRX loader. This is not a synthetic export-table patch:
    the complete module image and its export table are loaded from ROM0. */
 static int ps2_iop_stage_boot_sysmem(void) {
-    u32 offset = 0u, size = 0u;
+    u32 offset = 0u, size = 0u, next_cursor = 0u;
     IOPElfImage image;
     IOPElfResult result;
     if (!ps2_iop_bios_find_rom_file("SYSMEM", &offset, &size)) {
@@ -3568,6 +3568,11 @@ static int ps2_iop_stage_boot_sysmem(void) {
                 offset, size, iop_elf_result_string(result));
         return 0;
     }
+    if (!iop_elf_align_module_address(image.load_end, &next_cursor)) {
+        fprintf(stderr, "[iop:boot-module] SYSMEM next-module address overflow end=%08X\\n",
+                image.load_end);
+        return 0;
+    }
     result = (IOPElfResult)iop_irx_register_exports(g_sif.iop_ram,
         sizeof(g_sif.iop_ram), &image, &g_iop_exports);
     if (result != IOP_ELF_OK) {
@@ -3576,15 +3581,15 @@ static int ps2_iop_stage_boot_sysmem(void) {
         return 0;
     }
     g_iop_modules[g_iop_module_count++] = image;
-    g_iop_module_cursor = (image.load_end + 15u) & ~15u;
+    g_iop_module_cursor = next_cursor;
     ps2_iop_ram_write_mark();
     u32 export_magic = 0u;
     memcpy(&export_magic, g_sif.iop_ram + 0x800u, sizeof(export_magic));
     fprintf(stderr,
         "[iop:boot-module] staged SYSMEM rom=%08X size=%u entry=%08X gp=%08X "
-        "load=%08X..%08X export-magic=%08X exports=%u\\n",
+        "load=%08X..%08X next-module=%08X export-magic=%08X exports=%u\\n",
         offset, size, image.entry, image.gp, image.load_begin, image.load_end,
-        export_magic, g_iop_exports.count);
+        next_cursor, export_magic, g_iop_exports.count);
     return export_magic == 0x41C00000u;
 }
 
@@ -3953,6 +3958,7 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
 int ps2_iop_load_irx(const char* module_path) {
     u8* file = NULL;
     size_t file_size = 0u;
+    u32 next_cursor = 0u;
     IOPElfImage image;
     IOPElfResult result;
     if (!g_iop_initialized || !module_path || !*module_path) return -1;
@@ -3960,6 +3966,9 @@ int ps2_iop_load_irx(const char* module_path) {
     if (!ps2_iop_read_file(module_path, &file, &file_size)) return -1;
     result = iop_elf_load(file, file_size, g_sif.iop_ram, sizeof(g_sif.iop_ram),
                          g_iop_module_cursor, NULL, NULL, &image);
+    if (result == IOP_ELF_OK &&
+        !iop_elf_align_module_address(image.load_end, &next_cursor))
+        result = IOP_ELF_ERR_BOUNDS;
     free(file);
     if (result != IOP_ELF_OK) {
         fprintf(stderr, "[iop] IRX load failed: %s (%s)\\n",
@@ -3972,7 +3981,7 @@ int ps2_iop_load_irx(const char* module_path) {
         return -1;
     }
     g_iop_modules[g_iop_module_count++] = image;
-    g_iop_module_cursor = (image.load_end + 15u) & ~15u;
+    g_iop_module_cursor = next_cursor;
     fprintf(stderr, "[iop] IRX loaded: %s name=%s entry=%08X gp=%08X\\n",
             module_path, image.module_name, image.entry, image.gp);
     return 0;

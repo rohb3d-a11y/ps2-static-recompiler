@@ -269,12 +269,25 @@ static void test_irx_import_export_linking(void) {
     free(ram);
 }
 
+static void test_iopboot_module_alignment(void) {
+    uint32_t next = 0u;
+    assert(iop_elf_align_module_address(0x00001490u, &next) && next == 0x00001500u);
+    assert(iop_elf_align_module_address(0x00001500u, &next) && next == 0x00001500u);
+    assert(iop_elf_align_module_address(0x00001501u, &next) && next == 0x00001600u);
+    assert(iop_elf_align_module_address(0x00010000u, &next) && next == 0x00010000u);
+    assert(iop_elf_align_module_address(0xFFFFFF00u, &next) && next == 0xFFFFFF00u);
+    assert(!iop_elf_align_module_address(0xFFFFFF01u, &next));
+    assert(!iop_elf_align_module_address(UINT32_MAX, &next));
+    assert(!iop_elf_align_module_address(0u, NULL));
+}
+
 int main(void) {
     test_et_rel_sections_and_mips_relocations();
     test_sce_irx_type_and_iopmod_metadata();
     test_et_exec_segments_and_bss();
     test_rejects_bad_machine_and_truncated_elf();
     test_irx_import_export_linking();
+    test_iopboot_module_alignment();
     puts("IOP ELF/IRX-style loader tests: PASS");
     return 0;
 }
