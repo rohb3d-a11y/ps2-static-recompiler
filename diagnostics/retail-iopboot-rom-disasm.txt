@@ -1,0 +1,1118 @@
+BIOS bytes: 4194304
+module: IOPBOOT
+ROM offset: 0x0004A000
+module bytes: 0x1160
+candidate load base: 0xBFC4A000
+
+BFC4A000  40806000  mtc0 zero, C0R12                      
+BFC4A004  24020002  addiu v0, zero, 2                     
+BFC4A008  0044082A  slt at, v0, a0                        
+BFC4A00C  14200002  bne at, zero, 0xBFC4A018              
+BFC4A010  00000000  sll zero, zero, 0                     
+BFC4A014  00402021  addu a0, v0, zero                     
+BFC4A018  0004ED00  sll sp, a0, 20                        
+BFC4A01C  27BDFFC0  addiu sp, sp, -64                     
+BFC4A020  03A0F021  addu fp, sp, zero                     
+BFC4A024  3C1CBFC5  lui gp, 0xBFC5                        
+BFC4A028  0BF1280C  j 0xBFC4A030                          
+BFC4A02C  279C3150  addiu gp, gp, 12624                   
+BFC4A030  27BDFF38  addiu sp, sp, -200                    
+BFC4A034  AFB500BC  sw s5, 188(sp)                        
+BFC4A038  0080A821  addu s5, a0, zero                     
+BFC4A03C  AFB100AC  sw s1, 172(sp)                        
+BFC4A040  00A08821  addu s1, a1, zero                     
+BFC4A044  AFB000A8  sw s0, 168(sp)                        
+BFC4A048  00C08021  addu s0, a2, zero                     
+BFC4A04C  AFB300B4  sw s3, 180(sp)                        
+BFC4A050  3C130002  lui s3, 0x0002                        
+BFC4A054  26730000  addiu s3, s3, 0                       
+BFC4A058  26640020  addiu a0, s3, 32                      
+BFC4A05C  AFBF00C0  sw ra, 192(sp)                        
+BFC4A060  AFB400B8  sw s4, 184(sp)                        
+BFC4A064  AFB200B0  sw s2, 176(sp)                        
+BFC4A068  AE750000  sw s5, 0(s3)                          
+BFC4A06C  AE710004  sw s1, 4(s3)                          
+BFC4A070  AE600008  sw zero, 8(s3)                        
+BFC4A074  1200000C  beq s0, zero, 0xBFC4A0A8              
+BFC4A078  AE64001C  sw a0, 28(s3)                         
+BFC4A07C  02002821  addu a1, s0, zero                     
+BFC4A080  0FF1295E  jal 0xBFC4A578                        
+BFC4A084  AE640008  sw a0, 8(s3)                          
+BFC4A088  0FF12972  jal 0xBFC4A5C8                        
+BFC4A08C  02002021  addu a0, s0, zero                     
+BFC4A090  24420008  addiu v0, v0, 8                       
+BFC4A094  00021082  srl v0, v0, 2                         
+BFC4A098  8E63001C  lw v1, 28(s3)                         
+BFC4A09C  00021080  sll v0, v0, 2                         
+BFC4A0A0  00621821  addu v1, v1, v0                       
+BFC4A0A4  AE63001C  sw v1, 28(s3)                         
+BFC4A0A8  0015AD00  sll s5, s5, 20                        
+BFC4A0AC  3C04BFC0  lui a0, 0xBFC0                        
+BFC4A0B0  3C05BFC1  lui a1, 0xBFC1                        
+BFC4A0B4  0FF12B2C  jal 0xBFC4ACB0                        
+BFC4A0B8  27A60060  addiu a2, sp, 96                      
+BFC4A0BC  14400004  bne v0, zero, 0xBFC4A0D0              
+BFC4A0C0  3C028000  lui v0, 0x8000                        
+BFC4A0C4  A0400000  sb zero, 0(v0)                        
+BFC4A0C8  0BF12831  j 0xBFC4A0C4                          
+BFC4A0CC  00000000  sll zero, zero, 0                     
+BFC4A0D0  27B00090  addiu s0, sp, 144                     
+BFC4A0D4  02002021  addu a0, s0, zero                     
+BFC4A0D8  3C14BFC5  lui s4, 0xBFC5                        
+BFC4A0DC  2694B154  addiu s4, s4, -20140                  
+BFC4A0E0  0FF1295E  jal 0xBFC4A578                        
+BFC4A0E4  02802821  addu a1, s4, zero                     
+BFC4A0E8  26220030  addiu v0, s1, 48                      
+BFC4A0EC  A3A20098  sb v0, 152(sp)                        
+BFC4A0F0  27B20060  addiu s2, sp, 96                      
+BFC4A0F4  02402021  addu a0, s2, zero                     
+BFC4A0F8  02002821  addu a1, s0, zero                     
+BFC4A0FC  27B10070  addiu s1, sp, 112                     
+BFC4A100  0FF12B56  jal 0xBFC4AD58                        
+BFC4A104  02203021  addu a2, s1, zero                     
+BFC4A108  1440000D  bne v0, zero, 0xBFC4A140              
+BFC4A10C  02002021  addu a0, s0, zero                     
+BFC4A110  0FF1295E  jal 0xBFC4A578                        
+BFC4A114  02802821  addu a1, s4, zero                     
+BFC4A118  02402021  addu a0, s2, zero                     
+BFC4A11C  02002821  addu a1, s0, zero                     
+BFC4A120  0FF12B56  jal 0xBFC4AD58                        
+BFC4A124  02203021  addu a2, s1, zero                     
+BFC4A128  14400005  bne v0, zero, 0xBFC4A140              
+BFC4A12C  3C038000  lui v1, 0x8000                        
+BFC4A130  24020001  addiu v0, zero, 1                     
+BFC4A134  A0620000  sb v0, 0(v1)                          
+BFC4A138  0BF1284D  j 0xBFC4A134                          
+BFC4A13C  00000000  sll zero, zero, 0                     
+BFC4A140  0000A021  addu s4, zero, zero                   
+BFC4A144  8FA20070  lw v0, 112(sp)                        
+BFC4A148  8FA30074  lw v1, 116(sp)                        
+BFC4A14C  8C42000C  lw v0, 12(v0)                         
+BFC4A150  AFA300A0  sw v1, 160(sp)                        
+BFC4A154  00628821  addu s1, v1, v0                       
+BFC4A158  0071182B  sltu v1, v1, s1                       
+BFC4A15C  10600020  beq v1, zero, 0xBFC4A1E0              
+BFC4A160  02802021  addu a0, s4, zero                     
+BFC4A164  8FA300A0  lw v1, 160(sp)                        
+BFC4A168  00000000  sll zero, zero, 0                     
+BFC4A16C  80620000  lb v0, 0(v1)                          
+BFC4A170  00000000  sll zero, zero, 0                     
+BFC4A174  28420020  slti v0, v0, 32                       
+BFC4A178  14400007  bne v0, zero, 0xBFC4A198              
+BFC4A17C  24620001  addiu v0, v1, 1                       
+BFC4A180  AFA200A0  sw v0, 160(sp)                        
+BFC4A184  0051102B  sltu v0, v0, s1                       
+BFC4A188  1440FFF6  bne v0, zero, 0xBFC4A164              
+BFC4A18C  00000000  sll zero, zero, 0                     
+BFC4A190  8FA300A0  lw v1, 160(sp)                        
+BFC4A194  00000000  sll zero, zero, 0                     
+BFC4A198  0071102B  sltu v0, v1, s1                       
+BFC4A19C  1040000B  beq v0, zero, 0xBFC4A1CC              
+BFC4A1A0  00000000  sll zero, zero, 0                     
+BFC4A1A4  80620000  lb v0, 0(v1)                          
+BFC4A1A8  00000000  sll zero, zero, 0                     
+BFC4A1AC  28420020  slti v0, v0, 32                       
+BFC4A1B0  10400006  beq v0, zero, 0xBFC4A1CC              
+BFC4A1B4  24620001  addiu v0, v1, 1                       
+BFC4A1B8  AFA200A0  sw v0, 160(sp)                        
+BFC4A1BC  00401821  addu v1, v0, zero                     
+BFC4A1C0  0071102B  sltu v0, v1, s1                       
+BFC4A1C4  1440FFF7  bne v0, zero, 0xBFC4A1A4              
+BFC4A1C8  00000000  sll zero, zero, 0                     
+BFC4A1CC  8FA200A0  lw v0, 160(sp)                        
+BFC4A1D0  00000000  sll zero, zero, 0                     
+BFC4A1D4  0051102B  sltu v0, v0, s1                       
+BFC4A1D8  1440FFE2  bne v0, zero, 0xBFC4A164              
+BFC4A1DC  24840001  addiu a0, a0, 1                       
+BFC4A1E0  8FA20074  lw v0, 116(sp)                        
+BFC4A1E4  24840001  addiu a0, a0, 1                       
+BFC4A1E8  AE640018  sw a0, 24(s3)                         
+BFC4A1EC  AFA200A0  sw v0, 160(sp)                        
+BFC4A1F0  0051102B  sltu v0, v0, s1                       
+BFC4A1F4  8E72001C  lw s2, 28(s3)                         
+BFC4A1F8  1040004D  beq v0, zero, 0xBFC4A330              
+BFC4A1FC  00000000  sll zero, zero, 0                     
+BFC4A200  02408021  addu s0, s2, zero                     
+BFC4A204  8FA500A0  lw a1, 160(sp)                        
+BFC4A208  00000000  sll zero, zero, 0                     
+BFC4A20C  80A30000  lb v1, 0(a1)                          
+BFC4A210  24020040  addiu v0, zero, 64                    
+BFC4A214  14620007  bne v1, v0, 0xBFC4A234                
+BFC4A218  24020021  addiu v0, zero, 33                    
+BFC4A21C  24A20001  addiu v0, a1, 1                       
+BFC4A220  AFA200A0  sw v0, 160(sp)                        
+BFC4A224  0FF12923  jal 0xBFC4A48C                        
+BFC4A228  27A400A0  addiu a0, sp, 160                     
+BFC4A22C  0BF128A9  j 0xBFC4A2A4                          
+BFC4A230  0040A021  addu s4, v0, zero                     
+BFC4A234  14620010  bne v1, v0, 0xBFC4A278                
+BFC4A238  24020023  addiu v0, zero, 35                    
+BFC4A23C  00A02021  addu a0, a1, zero                     
+BFC4A240  3C05BFC5  lui a1, 0xBFC5                        
+BFC4A244  24A5B120  addiu a1, a1, -20192                  
+BFC4A248  0FF1293C  jal 0xBFC4A4F0                        
+BFC4A24C  24060006  addiu a2, zero, 6                     
+BFC4A250  14400014  bne v0, zero, 0xBFC4A2A4              
+BFC4A254  27A400A0  addiu a0, sp, 160                     
+BFC4A258  8FA200A0  lw v0, 160(sp)                        
+BFC4A25C  00000000  sll zero, zero, 0                     
+BFC4A260  24420006  addiu v0, v0, 6                       
+BFC4A264  0FF12923  jal 0xBFC4A48C                        
+BFC4A268  AFA200A0  sw v0, 160(sp)                        
+BFC4A26C  00021080  sll v0, v0, 2                         
+BFC4A270  0BF128A6  j 0xBFC4A298                          
+BFC4A274  24420001  addiu v0, v0, 1                       
+BFC4A278  1062000A  beq v1, v0, 0xBFC4A2A4                
+BFC4A27C  27A40060  addiu a0, sp, 96                      
+BFC4A280  0FF12B56  jal 0xBFC4AD58                        
+BFC4A284  27A60080  addiu a2, sp, 128                     
+BFC4A288  10400077  beq v0, zero, 0xBFC4A468              
+BFC4A28C  24020001  addiu v0, zero, 1                     
+BFC4A290  8FA20084  lw v0, 132(sp)                        
+BFC4A294  00000000  sll zero, zero, 0                     
+BFC4A298  AE020000  sw v0, 0(s0)                          
+BFC4A29C  26100004  addiu s0, s0, 4                       
+BFC4A2A0  AE000000  sw zero, 0(s0)                        
+BFC4A2A4  8FA300A0  lw v1, 160(sp)                        
+BFC4A2A8  00000000  sll zero, zero, 0                     
+BFC4A2AC  0071102B  sltu v0, v1, s1                       
+BFC4A2B0  1040001F  beq v0, zero, 0xBFC4A330              
+BFC4A2B4  00000000  sll zero, zero, 0                     
+BFC4A2B8  80620000  lb v0, 0(v1)                          
+BFC4A2BC  00000000  sll zero, zero, 0                     
+BFC4A2C0  28420020  slti v0, v0, 32                       
+BFC4A2C4  14400006  bne v0, zero, 0xBFC4A2E0              
+BFC4A2C8  24620001  addiu v0, v1, 1                       
+BFC4A2CC  AFA200A0  sw v0, 160(sp)                        
+BFC4A2D0  00401821  addu v1, v0, zero                     
+BFC4A2D4  0071102B  sltu v0, v1, s1                       
+BFC4A2D8  1440FFF7  bne v0, zero, 0xBFC4A2B8              
+BFC4A2DC  00000000  sll zero, zero, 0                     
+BFC4A2E0  8FA300A0  lw v1, 160(sp)                        
+BFC4A2E4  00000000  sll zero, zero, 0                     
+BFC4A2E8  0071102B  sltu v0, v1, s1                       
+BFC4A2EC  10400010  beq v0, zero, 0xBFC4A330              
+BFC4A2F0  00000000  sll zero, zero, 0                     
+BFC4A2F4  80620000  lb v0, 0(v1)                          
+BFC4A2F8  00000000  sll zero, zero, 0                     
+BFC4A2FC  28420020  slti v0, v0, 32                       
+BFC4A300  10400006  beq v0, zero, 0xBFC4A31C              
+BFC4A304  24620001  addiu v0, v1, 1                       
+BFC4A308  AFA200A0  sw v0, 160(sp)                        
+BFC4A30C  00401821  addu v1, v0, zero                     
+BFC4A310  0071102B  sltu v0, v1, s1                       
+BFC4A314  1440FFF7  bne v0, zero, 0xBFC4A2F4              
+BFC4A318  00000000  sll zero, zero, 0                     
+BFC4A31C  8FA200A0  lw v0, 160(sp)                        
+BFC4A320  00000000  sll zero, zero, 0                     
+BFC4A324  0051102B  sltu v0, v0, s1                       
+BFC4A328  1440FFB6  bne v0, zero, 0xBFC4A204              
+BFC4A32C  00000000  sll zero, zero, 0                     
+BFC4A330  8E440000  lw a0, 0(s2)                          
+BFC4A334  0FF12980  jal 0xBFC4A600                        
+BFC4A338  27A50010  addiu a1, sp, 16                      
+BFC4A33C  00401821  addu v1, v0, zero                     
+BFC4A340  24020002  addiu v0, zero, 2                     
+BFC4A344  1062000C  beq v1, v0, 0xBFC4A378                
+BFC4A348  28620003  slti v0, v1, 3                        
+BFC4A34C  10400005  beq v0, zero, 0xBFC4A364              
+BFC4A350  24020001  addiu v0, zero, 1                     
+BFC4A354  1062000A  beq v1, v0, 0xBFC4A380                
+BFC4A358  00000000  sll zero, zero, 0                     
+BFC4A35C  0BF128E3  j 0xBFC4A38C                          
+BFC4A360  00000000  sll zero, zero, 0                     
+BFC4A364  24020003  addiu v0, zero, 3                     
+BFC4A368  10620005  beq v1, v0, 0xBFC4A380                
+BFC4A36C  24020004  addiu v0, zero, 4                     
+BFC4A370  14620006  bne v1, v0, 0xBFC4A38C                
+BFC4A374  00000000  sll zero, zero, 0                     
+BFC4A378  26820030  addiu v0, s4, 48                      
+BFC4A37C  AFA2001C  sw v0, 28(sp)                         
+BFC4A380  8E440000  lw a0, 0(s2)                          
+BFC4A384  0FF129FC  jal 0xBFC4A7F0                        
+BFC4A388  27A50010  addiu a1, sp, 16                      
+BFC4A38C  0FF12BB4  jal 0xBFC4AED0                        
+BFC4A390  00000000  sll zero, zero, 0                     
+BFC4A394  8FA20014  lw v0, 20(sp)                         
+BFC4A398  00000000  sll zero, zero, 0                     
+BFC4A39C  0040F809  jalr ra, v0                           
+BFC4A3A0  02A02021  addu a0, s5, zero                     
+BFC4A3A4  27A50038  addiu a1, sp, 56                      
+BFC4A3A8  8E440004  lw a0, 4(s2)                          
+BFC4A3AC  0FF12980  jal 0xBFC4A600                        
+BFC4A3B0  00408021  addu s0, v0, zero                     
+BFC4A3B4  00401821  addu v1, v0, zero                     
+BFC4A3B8  24020002  addiu v0, zero, 2                     
+BFC4A3BC  1062000C  beq v1, v0, 0xBFC4A3F0                
+BFC4A3C0  28620003  slti v0, v1, 3                        
+BFC4A3C4  10400005  beq v0, zero, 0xBFC4A3DC              
+BFC4A3C8  24020001  addiu v0, zero, 1                     
+BFC4A3CC  1062000A  beq v1, v0, 0xBFC4A3F8                
+BFC4A3D0  00000000  sll zero, zero, 0                     
+BFC4A3D4  0BF12901  j 0xBFC4A404                          
+BFC4A3D8  00000000  sll zero, zero, 0                     
+BFC4A3DC  24020003  addiu v0, zero, 3                     
+BFC4A3E0  10620005  beq v1, v0, 0xBFC4A3F8                
+BFC4A3E4  24020004  addiu v0, zero, 4                     
+BFC4A3E8  14620006  bne v1, v0, 0xBFC4A404                
+BFC4A3EC  00000000  sll zero, zero, 0                     
+BFC4A3F0  26020030  addiu v0, s0, 48                      
+BFC4A3F4  AFA20044  sw v0, 68(sp)                         
+BFC4A3F8  8E440004  lw a0, 4(s2)                          
+BFC4A3FC  0FF129FC  jal 0xBFC4A7F0                        
+BFC4A400  27A50038  addiu a1, sp, 56                      
+BFC4A404  0FF12BB4  jal 0xBFC4AED0                        
+BFC4A408  00000000  sll zero, zero, 0                     
+BFC4A40C  8FA2001C  lw v0, 28(sp)                         
+BFC4A410  00000000  sll zero, zero, 0                     
+BFC4A414  AE62000C  sw v0, 12(s3)                         
+BFC4A418  3C021FC1  lui v0, 0x1FC1                        
+BFC4A41C  0055102B  sltu v0, v0, s5                       
+BFC4A420  10400006  beq v0, zero, 0xBFC4A43C              
+BFC4A424  3C030001  lui v1, 0x0001                        
+BFC4A428  34630100  ori v1, v1, 0x0100                    
+BFC4A42C  3C021FC0  lui v0, 0x1FC0                        
+BFC4A430  AE620010  sw v0, 16(s3)                         
+BFC4A434  0BF12911  j 0xBFC4A444                          
+BFC4A438  AE630014  sw v1, 20(s3)                         
+BFC4A43C  AE600010  sw zero, 16(s3)                       
+BFC4A440  AE600014  sw zero, 20(s3)                       
+BFC4A444  8FA2003C  lw v0, 60(sp)                         
+BFC4A448  00000000  sll zero, zero, 0                     
+BFC4A44C  0040F809  jalr ra, v0                           
+BFC4A450  02602021  addu a0, s3, zero                     
+BFC4A454  3C038000  lui v1, 0x8000                        
+BFC4A458  24020002  addiu v0, zero, 2                     
+BFC4A45C  A0620000  sb v0, 0(v1)                          
+BFC4A460  0BF12916  j 0xBFC4A458                          
+BFC4A464  3C038000  lui v1, 0x8000                        
+BFC4A468  8FBF00C0  lw ra, 192(sp)                        
+BFC4A46C  8FB500BC  lw s5, 188(sp)                        
+BFC4A470  8FB400B8  lw s4, 184(sp)                        
+BFC4A474  8FB300B4  lw s3, 180(sp)                        
+BFC4A478  8FB200B0  lw s2, 176(sp)                        
+BFC4A47C  8FB100AC  lw s1, 172(sp)                        
+BFC4A480  8FB000A8  lw s0, 168(sp)                        
+BFC4A484  03E00008  jr ra                                 
+BFC4A488  27BD00C8  addiu sp, sp, 200                     
+BFC4A48C  8C850000  lw a1, 0(a0)                          
+BFC4A490  0BF12934  j 0xBFC4A4D0                          
+BFC4A494  00003021  addu a2, zero, zero                   
+BFC4A498  00021E03  sra v1, v0, 24                        
+BFC4A49C  2C62003A  sltiu v0, v1, 58                      
+BFC4A4A0  10400003  beq v0, zero, 0xBFC4A4B0              
+BFC4A4A4  24A50001  addiu a1, a1, 1                       
+BFC4A4A8  0BF12932  j 0xBFC4A4C8                          
+BFC4A4AC  2463FFD0  addiu v1, v1, -48                     
+BFC4A4B0  2C620061  sltiu v0, v1, 97                      
+BFC4A4B4  14400003  bne v0, zero, 0xBFC4A4C4              
+BFC4A4B8  00000000  sll zero, zero, 0                     
+BFC4A4BC  0BF12932  j 0xBFC4A4C8                          
+BFC4A4C0  2463FF95  addiu v1, v1, -107                    
+BFC4A4C4  2463FFB5  addiu v1, v1, -75                     
+BFC4A4C8  00061100  sll v0, a2, 4                         
+BFC4A4CC  00433021  addu a2, v0, v1                       
+BFC4A4D0  80A20000  lb v0, 0(a1)                          
+BFC4A4D4  90A30000  lbu v1, 0(a1)                         
+BFC4A4D8  28420030  slti v0, v0, 48                       
+BFC4A4DC  1040FFEE  beq v0, zero, 0xBFC4A498              
+BFC4A4E0  00031600  sll v0, v1, 24                        
+BFC4A4E4  AC850000  sw a1, 0(a0)                          
+BFC4A4E8  03E00008  jr ra                                 
+BFC4A4EC  00C01021  addu v0, a2, zero                     
+BFC4A4F0  10800003  beq a0, zero, 0xBFC4A500              
+BFC4A4F4  00000000  sll zero, zero, 0                     
+BFC4A4F8  14A00007  bne a1, zero, 0xBFC4A518              
+BFC4A4FC  00000000  sll zero, zero, 0                     
+BFC4A500  1085001B  beq a0, a1, 0xBFC4A570                
+BFC4A504  00001021  addu v0, zero, zero                   
+BFC4A508  10800019  beq a0, zero, 0xBFC4A570              
+BFC4A50C  2402FFFF  addiu v0, zero, -1                    
+BFC4A510  03E00008  jr ra                                 
+BFC4A514  24020001  addiu v0, zero, 1                     
+BFC4A518  24C6FFFF  addiu a2, a2, -1                      
+BFC4A51C  04C00014  bltz a2, 0xBFC4A570                   
+BFC4A520  00001021  addu v0, zero, zero                   
+BFC4A524  80830000  lb v1, 0(a0)                          
+BFC4A528  80A20000  lb v0, 0(a1)                          
+BFC4A52C  00000000  sll zero, zero, 0                     
+BFC4A530  14620006  bne v1, v0, 0xBFC4A54C                
+BFC4A534  24A50001  addiu a1, a1, 1                       
+BFC4A538  1060000A  beq v1, zero, 0xBFC4A564              
+BFC4A53C  24840001  addiu a0, a0, 1                       
+BFC4A540  24C6FFFF  addiu a2, a2, -1                      
+BFC4A544  04C1FFF7  bgez a2, 0xBFC4A524                   
+BFC4A548  00000000  sll zero, zero, 0                     
+BFC4A54C  04C00007  bltz a2, 0xBFC4A56C                   
+BFC4A550  00000000  sll zero, zero, 0                     
+BFC4A554  80830000  lb v1, 0(a0)                          
+BFC4A558  80A2FFFF  lb v0, -1(a1)                         
+BFC4A55C  03E00008  jr ra                                 
+BFC4A560  00621023  subu v0, v1, v0                       
+BFC4A564  03E00008  jr ra                                 
+BFC4A568  00001021  addu v0, zero, zero                   
+BFC4A56C  00001021  addu v0, zero, zero                   
+BFC4A570  03E00008  jr ra                                 
+BFC4A574  00000000  sll zero, zero, 0                     
+BFC4A578  10800003  beq a0, zero, 0xBFC4A588              
+BFC4A57C  00000000  sll zero, zero, 0                     
+BFC4A580  14A00003  bne a1, zero, 0xBFC4A590              
+BFC4A584  00801821  addu v1, a0, zero                     
+BFC4A588  03E00008  jr ra                                 
+BFC4A58C  00001021  addu v0, zero, zero                   
+BFC4A590  90A20000  lbu v0, 0(a1)                         
+BFC4A594  24A50001  addiu a1, a1, 1                       
+BFC4A598  A0620000  sb v0, 0(v1)                          
+BFC4A59C  00021600  sll v0, v0, 24                        
+BFC4A5A0  10400007  beq v0, zero, 0xBFC4A5C0              
+BFC4A5A4  24640001  addiu a0, v1, 1                       
+BFC4A5A8  90A20000  lbu v0, 0(a1)                         
+BFC4A5AC  24A50001  addiu a1, a1, 1                       
+BFC4A5B0  A0820000  sb v0, 0(a0)                          
+BFC4A5B4  00021600  sll v0, v0, 24                        
+BFC4A5B8  1440FFFB  bne v0, zero, 0xBFC4A5A8              
+BFC4A5BC  24840001  addiu a0, a0, 1                       
+BFC4A5C0  03E00008  jr ra                                 
+BFC4A5C4  00601021  addu v0, v1, zero                     
+BFC4A5C8  14800004  bne a0, zero, 0xBFC4A5DC              
+BFC4A5CC  00001821  addu v1, zero, zero                   
+BFC4A5D0  03E00008  jr ra                                 
+BFC4A5D4  00601021  addu v0, v1, zero                     
+BFC4A5D8  24630001  addiu v1, v1, 1                       
+BFC4A5DC  80820000  lb v0, 0(a0)                          
+BFC4A5E0  00000000  sll zero, zero, 0                     
+BFC4A5E4  1440FFFC  bne v0, zero, 0xBFC4A5D8              
+BFC4A5E8  24840001  addiu a0, a0, 1                       
+BFC4A5EC  03E00008  jr ra                                 
+BFC4A5F0  00601021  addu v0, v1, zero                     
+BFC4A5F4  00000000  sll zero, zero, 0                     
+BFC4A5F8  00000000  sll zero, zero, 0                     
+BFC4A5FC  00000000  sll zero, zero, 0                     
+BFC4A600  00804021  addu t0, a0, zero                     
+BFC4A604  00A03821  addu a3, a1, zero                     
+BFC4A608  25060014  addiu a2, t0, 20                      
+BFC4A60C  95030000  lhu v1, 0(t0)                         
+BFC4A610  24020162  addiu v0, zero, 354                   
+BFC4A614  14620038  bne v1, v0, 0xBFC4A6F8                
+BFC4A618  2505004C  addiu a1, t0, 76                      
+BFC4A61C  85030014  lh v1, 20(t0)                         
+BFC4A620  24020107  addiu v0, zero, 263                   
+BFC4A624  14620034  bne v1, v0, 0xBFC4A6F8                
+BFC4A628  00000000  sll zero, zero, 0                     
+BFC4A62C  95020002  lhu v0, 2(t0)                         
+BFC4A630  00000000  sll zero, zero, 0                     
+BFC4A634  2C420020  sltiu v0, v0, 32                      
+BFC4A638  1040002F  beq v0, zero, 0xBFC4A6F8              
+BFC4A63C  3C040002  lui a0, 0x0002                        
+BFC4A640  3484FFFF  ori a0, a0, 0xFFFF                    
+BFC4A644  3C030002  lui v1, 0x0002                        
+BFC4A648  8D020010  lw v0, 16(t0)                         
+BFC4A64C  34630038  ori v1, v1, 0x0038                    
+BFC4A650  00441024  and v0, v0, a0                        
+BFC4A654  14430028  bne v0, v1, 0xBFC4A6F8                
+BFC4A658  00000000  sll zero, zero, 0                     
+BFC4A65C  8CA30008  lw v1, 8(a1)                          
+BFC4A660  8CC20014  lw v0, 20(a2)                         
+BFC4A664  00000000  sll zero, zero, 0                     
+BFC4A668  14620023  bne v1, v0, 0xBFC4A6F8                
+BFC4A66C  24027001  addiu v0, zero, 28673                 
+BFC4A670  84C30002  lh v1, 2(a2)                          
+BFC4A674  00000000  sll zero, zero, 0                     
+BFC4A678  14620003  bne v1, v0, 0xBFC4A688                
+BFC4A67C  24020001  addiu v0, zero, 1                     
+BFC4A680  03E00008  jr ra                                 
+BFC4A684  2402FFFF  addiu v0, zero, -1                    
+BFC4A688  ACE20000  sw v0, 0(a3)                          
+BFC4A68C  8CC30010  lw v1, 16(a2)                         
+BFC4A690  00000000  sll zero, zero, 0                     
+BFC4A694  ACE30004  sw v1, 4(a3)                          
+BFC4A698  8CC30034  lw v1, 52(a2)                         
+BFC4A69C  00000000  sll zero, zero, 0                     
+BFC4A6A0  ACE30008  sw v1, 8(a3)                          
+BFC4A6A4  8CC30014  lw v1, 20(a2)                         
+BFC4A6A8  00000000  sll zero, zero, 0                     
+BFC4A6AC  ACE3000C  sw v1, 12(a3)                         
+BFC4A6B0  8CC30004  lw v1, 4(a2)                          
+BFC4A6B4  00000000  sll zero, zero, 0                     
+BFC4A6B8  ACE30010  sw v1, 16(a3)                         
+BFC4A6BC  8CC30008  lw v1, 8(a2)                          
+BFC4A6C0  00000000  sll zero, zero, 0                     
+BFC4A6C4  ACE30014  sw v1, 20(a3)                         
+BFC4A6C8  8CC3000C  lw v1, 12(a2)                         
+BFC4A6CC  00000000  sll zero, zero, 0                     
+BFC4A6D0  ACE30018  sw v1, 24(a3)                         
+BFC4A6D4  8CC3001C  lw v1, 28(a2)                         
+BFC4A6D8  8CC4000C  lw a0, 12(a2)                         
+BFC4A6DC  8CC50014  lw a1, 20(a2)                         
+BFC4A6E0  00641821  addu v1, v1, a0                       
+BFC4A6E4  00651823  subu v1, v1, a1                       
+BFC4A6E8  ACE3001C  sw v1, 28(a3)                         
+BFC4A6EC  8CC30030  lw v1, 48(a2)                         
+BFC4A6F0  03E00008  jr ra                                 
+BFC4A6F4  ACE30020  sw v1, 32(a3)                         
+BFC4A6F8  8D02001C  lw v0, 28(t0)                         
+BFC4A6FC  95030004  lhu v1, 4(t0)                         
+BFC4A700  01022821  addu a1, t0, v0                       
+BFC4A704  24020101  addiu v0, zero, 257                   
+BFC4A708  14620037  bne v1, v0, 0xBFC4A7E8                
+BFC4A70C  2402FFFF  addiu v0, zero, -1                    
+BFC4A710  95030012  lhu v1, 18(t0)                        
+BFC4A714  24020008  addiu v0, zero, 8                     
+BFC4A718  14620033  bne v1, v0, 0xBFC4A7E8                
+BFC4A71C  2402FFFF  addiu v0, zero, -1                    
+BFC4A720  9503002A  lhu v1, 42(t0)                        
+BFC4A724  24020020  addiu v0, zero, 32                    
+BFC4A728  1462002F  bne v1, v0, 0xBFC4A7E8                
+BFC4A72C  2402FFFF  addiu v0, zero, -1                    
+BFC4A730  9504002C  lhu a0, 44(t0)                        
+BFC4A734  24020002  addiu v0, zero, 2                     
+BFC4A738  1482002B  bne a0, v0, 0xBFC4A7E8                
+BFC4A73C  2402FFFF  addiu v0, zero, -1                    
+BFC4A740  3C037000  lui v1, 0x7000                        
+BFC4A744  8CA20000  lw v0, 0(a1)                          
+BFC4A748  34630080  ori v1, v1, 0x0080                    
+BFC4A74C  14430026  bne v0, v1, 0xBFC4A7E8                
+BFC4A750  2402FFFF  addiu v0, zero, -1                    
+BFC4A754  95030010  lhu v1, 16(t0)                        
+BFC4A758  3402FF80  ori v0, zero, 0xFF80                  
+BFC4A75C  10620005  beq v1, v0, 0xBFC4A774                
+BFC4A760  24020004  addiu v0, zero, 4                     
+BFC4A764  1464001F  bne v1, a0, 0xBFC4A7E4                
+BFC4A768  24020003  addiu v0, zero, 3                     
+BFC4A76C  0BF129DE  j 0xBFC4A778                          
+BFC4A770  ACE20000  sw v0, 0(a3)                          
+BFC4A774  ACE20000  sw v0, 0(a3)                          
+BFC4A778  8CA40004  lw a0, 4(a1)                          
+BFC4A77C  8CE20000  lw v0, 0(a3)                          
+BFC4A780  01042021  addu a0, t0, a0                       
+BFC4A784  8C830004  lw v1, 4(a0)                          
+BFC4A788  00000000  sll zero, zero, 0                     
+BFC4A78C  ACE30004  sw v1, 4(a3)                          
+BFC4A790  8C830008  lw v1, 8(a0)                          
+BFC4A794  00000000  sll zero, zero, 0                     
+BFC4A798  ACE30008  sw v1, 8(a3)                          
+BFC4A79C  8CA30028  lw v1, 40(a1)                         
+BFC4A7A0  00000000  sll zero, zero, 0                     
+BFC4A7A4  ACE3000C  sw v1, 12(a3)                         
+BFC4A7A8  8C83000C  lw v1, 12(a0)                         
+BFC4A7AC  00000000  sll zero, zero, 0                     
+BFC4A7B0  ACE30010  sw v1, 16(a3)                         
+BFC4A7B4  8C830010  lw v1, 16(a0)                         
+BFC4A7B8  00000000  sll zero, zero, 0                     
+BFC4A7BC  ACE30014  sw v1, 20(a3)                         
+BFC4A7C0  8C830014  lw v1, 20(a0)                         
+BFC4A7C4  00000000  sll zero, zero, 0                     
+BFC4A7C8  ACE30018  sw v1, 24(a3)                         
+BFC4A7CC  8CA30034  lw v1, 52(a1)                         
+BFC4A7D0  00000000  sll zero, zero, 0                     
+BFC4A7D4  ACE3001C  sw v1, 28(a3)                         
+BFC4A7D8  8C830000  lw v1, 0(a0)                          
+BFC4A7DC  03E00008  jr ra                                 
+BFC4A7E0  ACE30020  sw v1, 32(a3)                         
+BFC4A7E4  2402FFFF  addiu v0, zero, -1                    
+BFC4A7E8  03E00008  jr ra                                 
+BFC4A7EC  ACE20000  sw v0, 0(a3)                          
+BFC4A7F0  27BDFFE8  addiu sp, sp, -24                     
+BFC4A7F4  AFB00010  sw s0, 16(sp)                         
+BFC4A7F8  00A08021  addu s0, a1, zero                     
+BFC4A7FC  AFBF0014  sw ra, 20(sp)                         
+BFC4A800  8E030000  lw v1, 0(s0)                          
+BFC4A804  24020003  addiu v0, zero, 3                     
+BFC4A808  10620010  beq v1, v0, 0xBFC4A84C                
+BFC4A80C  28620004  slti v0, v1, 4                        
+BFC4A810  10400005  beq v0, zero, 0xBFC4A828              
+BFC4A814  24020001  addiu v0, zero, 1                     
+BFC4A818  10620008  beq v1, v0, 0xBFC4A83C                
+BFC4A81C  2402FFFF  addiu v0, zero, -1                    
+BFC4A820  0BF12A1E  j 0xBFC4A878                          
+BFC4A824  00000000  sll zero, zero, 0                     
+BFC4A828  24020004  addiu v0, zero, 4                     
+BFC4A82C  1062000B  beq v1, v0, 0xBFC4A85C                
+BFC4A830  2402FFFF  addiu v0, zero, -1                    
+BFC4A834  0BF12A1E  j 0xBFC4A878                          
+BFC4A838  00000000  sll zero, zero, 0                     
+BFC4A83C  0FF12A46  jal 0xBFC4A918                        
+BFC4A840  00000000  sll zero, zero, 0                     
+BFC4A844  0BF12A19  j 0xBFC4A864                          
+BFC4A848  00000000  sll zero, zero, 0                     
+BFC4A84C  0FF12A66  jal 0xBFC4A998                        
+BFC4A850  00000000  sll zero, zero, 0                     
+BFC4A854  0BF12A19  j 0xBFC4A864                          
+BFC4A858  00000000  sll zero, zero, 0                     
+BFC4A85C  0FF12A7F  jal 0xBFC4A9FC                        
+BFC4A860  02002821  addu a1, s0, zero                     
+BFC4A864  8E05000C  lw a1, 12(s0)                         
+BFC4A868  02002021  addu a0, s0, zero                     
+BFC4A86C  0FF12A22  jal 0xBFC4A888                        
+BFC4A870  24A5FFD0  addiu a1, a1, -48                     
+BFC4A874  00001021  addu v0, zero, zero                   
+BFC4A878  8FBF0014  lw ra, 20(sp)                         
+BFC4A87C  8FB00010  lw s0, 16(sp)                         
+BFC4A880  03E00008  jr ra                                 
+BFC4A884  27BD0018  addiu sp, sp, 24                      
+BFC4A888  ACA00000  sw zero, 0(a1)                        
+BFC4A88C  ACA00004  sw zero, 4(a1)                        
+BFC4A890  A4A00008  sh zero, 8(a1)                        
+BFC4A894  A4A0000A  sh zero, 10(a1)                       
+BFC4A898  A4A0000C  sh zero, 12(a1)                       
+BFC4A89C  8C830020  lw v1, 32(a0)                         
+BFC4A8A0  00000000  sll zero, zero, 0                     
+BFC4A8A4  24620001  addiu v0, v1, 1                       
+BFC4A8A8  10400009  beq v0, zero, 0xBFC4A8D0              
+BFC4A8AC  00000000  sll zero, zero, 0                     
+BFC4A8B0  8C620000  lw v0, 0(v1)                          
+BFC4A8B4  00000000  sll zero, zero, 0                     
+BFC4A8B8  ACA20004  sw v0, 4(a1)                          
+BFC4A8BC  8C820020  lw v0, 32(a0)                         
+BFC4A8C0  00000000  sll zero, zero, 0                     
+BFC4A8C4  94420004  lhu v0, 4(v0)                         
+BFC4A8C8  00000000  sll zero, zero, 0                     
+BFC4A8CC  A4A20008  sh v0, 8(a1)                          
+BFC4A8D0  8C820004  lw v0, 4(a0)                          
+BFC4A8D4  00000000  sll zero, zero, 0                     
+BFC4A8D8  ACA20010  sw v0, 16(a1)                         
+BFC4A8DC  8C820008  lw v0, 8(a0)                          
+BFC4A8E0  00000000  sll zero, zero, 0                     
+BFC4A8E4  ACA20014  sw v0, 20(a1)                         
+BFC4A8E8  8C82000C  lw v0, 12(a0)                         
+BFC4A8EC  00000000  sll zero, zero, 0                     
+BFC4A8F0  ACA20018  sw v0, 24(a1)                         
+BFC4A8F4  8C820010  lw v0, 16(a0)                         
+BFC4A8F8  00000000  sll zero, zero, 0                     
+BFC4A8FC  ACA2001C  sw v0, 28(a1)                         
+BFC4A900  8C820014  lw v0, 20(a0)                         
+BFC4A904  00000000  sll zero, zero, 0                     
+BFC4A908  ACA20020  sw v0, 32(a1)                         
+BFC4A90C  8C820018  lw v0, 24(a0)                         
+BFC4A910  03E00008  jr ra                                 
+BFC4A914  ACA20024  sw v0, 36(a1)                         
+BFC4A918  27BDFFE0  addiu sp, sp, -32                     
+BFC4A91C  AFB00010  sw s0, 16(sp)                         
+BFC4A920  00808021  addu s0, a0, zero                     
+BFC4A924  AFB10014  sw s1, 20(sp)                         
+BFC4A928  26110014  addiu s1, s0, 20                      
+BFC4A92C  AFBF0018  sw ra, 24(sp)                         
+BFC4A930  8E250014  lw a1, 20(s1)                         
+BFC4A934  8E020060  lw v0, 96(s0)                         
+BFC4A938  8E260004  lw a2, 4(s1)                          
+BFC4A93C  02028021  addu s0, s0, v0                       
+BFC4A940  0FF12B16  jal 0xBFC4AC58                        
+BFC4A944  02002021  addu a0, s0, zero                     
+BFC4A948  8E250018  lw a1, 24(s1)                         
+BFC4A94C  8E240004  lw a0, 4(s1)                          
+BFC4A950  8E260008  lw a2, 8(s1)                          
+BFC4A954  0FF12B16  jal 0xBFC4AC58                        
+BFC4A958  02042021  addu a0, s0, a0                       
+BFC4A95C  8E24001C  lw a0, 28(s1)                         
+BFC4A960  00000000  sll zero, zero, 0                     
+BFC4A964  10800007  beq a0, zero, 0xBFC4A984              
+BFC4A968  00000000  sll zero, zero, 0                     
+BFC4A96C  8E25000C  lw a1, 12(s1)                         
+BFC4A970  00000000  sll zero, zero, 0                     
+BFC4A974  10A00003  beq a1, zero, 0xBFC4A984              
+BFC4A978  00000000  sll zero, zero, 0                     
+BFC4A97C  0FF12B24  jal 0xBFC4AC90                        
+BFC4A980  00052883  sra a1, a1, 2                         
+BFC4A984  8FBF0018  lw ra, 24(sp)                         
+BFC4A988  8FB10014  lw s1, 20(sp)                         
+BFC4A98C  8FB00010  lw s0, 16(sp)                         
+BFC4A990  03E00008  jr ra                                 
+BFC4A994  27BD0020  addiu sp, sp, 32                      
+BFC4A998  27BDFFE8  addiu sp, sp, -24                     
+BFC4A99C  AFBF0014  sw ra, 20(sp)                         
+BFC4A9A0  AFB00010  sw s0, 16(sp)                         
+BFC4A9A4  8C82001C  lw v0, 28(a0)                         
+BFC4A9A8  00000000  sll zero, zero, 0                     
+BFC4A9AC  00828021  addu s0, a0, v0                       
+BFC4A9B0  8E050028  lw a1, 40(s0)                         
+BFC4A9B4  8E020024  lw v0, 36(s0)                         
+BFC4A9B8  8E060030  lw a2, 48(s0)                         
+BFC4A9BC  0FF12B16  jal 0xBFC4AC58                        
+BFC4A9C0  00822021  addu a0, a0, v0                       
+BFC4A9C4  8E050034  lw a1, 52(s0)                         
+BFC4A9C8  8E030030  lw v1, 48(s0)                         
+BFC4A9CC  00000000  sll zero, zero, 0                     
+BFC4A9D0  0065102B  sltu v0, v1, a1                       
+BFC4A9D4  10400005  beq v0, zero, 0xBFC4A9EC              
+BFC4A9D8  00A32823  subu a1, a1, v1                       
+BFC4A9DC  8E040028  lw a0, 40(s0)                         
+BFC4A9E0  00052882  srl a1, a1, 2                         
+BFC4A9E4  0FF12B24  jal 0xBFC4AC90                        
+BFC4A9E8  00832021  addu a0, a0, v1                       
+BFC4A9EC  8FBF0014  lw ra, 20(sp)                         
+BFC4A9F0  8FB00010  lw s0, 16(sp)                         
+BFC4A9F4  03E00008  jr ra                                 
+BFC4A9F8  27BD0018  addiu sp, sp, 24                      
+BFC4A9FC  27BDFFD0  addiu sp, sp, -48                     
+BFC4AA00  AFB50024  sw s5, 36(sp)                         
+BFC4AA04  0080A821  addu s5, a0, zero                     
+BFC4AA08  AFB20018  sw s2, 24(sp)                         
+BFC4AA0C  00A09021  addu s2, a1, zero                     
+BFC4AA10  AFB3001C  sw s3, 28(sp)                         
+BFC4AA14  02A09821  addu s3, s5, zero                     
+BFC4AA18  AFBF0028  sw ra, 40(sp)                         
+BFC4AA1C  AFB40020  sw s4, 32(sp)                         
+BFC4AA20  AFB10014  sw s1, 20(sp)                         
+BFC4AA24  AFB00010  sw s0, 16(sp)                         
+BFC4AA28  8E50000C  lw s0, 12(s2)                         
+BFC4AA2C  8E64001C  lw a0, 28(s3)                         
+BFC4AA30  8E650020  lw a1, 32(s3)                         
+BFC4AA34  8E420004  lw v0, 4(s2)                          
+BFC4AA38  8E430008  lw v1, 8(s2)                          
+BFC4AA3C  00501021  addu v0, v0, s0                       
+BFC4AA40  00701821  addu v1, v1, s0                       
+BFC4AA44  02648821  addu s1, s3, a0                       
+BFC4AA48  AE430008  sw v1, 8(s2)                          
+BFC4AA4C  8E430020  lw v1, 32(s2)                         
+BFC4AA50  AE420004  sw v0, 4(s2)                          
+BFC4AA54  24620001  addiu v0, v1, 1                       
+BFC4AA58  10400003  beq v0, zero, 0xBFC4AA68              
+BFC4AA5C  0265A021  addu s4, s3, a1                       
+BFC4AA60  00701021  addu v0, v1, s0                       
+BFC4AA64  AE420020  sw v0, 32(s2)                         
+BFC4AA68  8E45000C  lw a1, 12(s2)                         
+BFC4AA6C  8E240024  lw a0, 36(s1)                         
+BFC4AA70  8E260030  lw a2, 48(s1)                         
+BFC4AA74  0FF12B16  jal 0xBFC4AC58                        
+BFC4AA78  02642021  addu a0, s3, a0                       
+BFC4AA7C  8E250034  lw a1, 52(s1)                         
+BFC4AA80  8E230030  lw v1, 48(s1)                         
+BFC4AA84  00000000  sll zero, zero, 0                     
+BFC4AA88  0065102B  sltu v0, v1, a1                       
+BFC4AA8C  10400005  beq v0, zero, 0xBFC4AAA4              
+BFC4AA90  00A32823  subu a1, a1, v1                       
+BFC4AA94  8E44000C  lw a0, 12(s2)                         
+BFC4AA98  00052882  srl a1, a1, 2                         
+BFC4AA9C  0FF12B24  jal 0xBFC4AC90                        
+BFC4AAA0  00832021  addu a0, a0, v1                       
+BFC4AAA4  96620030  lhu v0, 48(s3)                        
+BFC4AAA8  240C0001  addiu t4, zero, 1                     
+BFC4AAAC  0182102A  slt v0, t4, v0                        
+BFC4AAB0  10400060  beq v0, zero, 0xBFC4AC34              
+BFC4AAB4  3C12F000  lui s2, 0xF000                        
+BFC4AAB8  24190009  addiu t9, zero, 9                     
+BFC4AABC  3C18BFC5  lui t8, 0xBFC5                        
+BFC4AAC0  2718B130  addiu t8, t8, -20176                  
+BFC4AAC4  3C0DFFFF  lui t5, 0xFFFF                        
+BFC4AAC8  3C0F03FF  lui t7, 0x03FF                        
+BFC4AACC  35EFFFFF  ori t7, t7, 0xFFFF                    
+BFC4AAD0  3C11FC00  lui s1, 0xFC00                        
+BFC4AAD4  268A0028  addiu t2, s4, 40                      
+BFC4AAD8  8D420004  lw v0, 4(t2)                          
+BFC4AADC  00000000  sll zero, zero, 0                     
+BFC4AAE0  1459004F  bne v0, t9, 0xBFC4AC20                
+BFC4AAE4  00000000  sll zero, zero, 0                     
+BFC4AAE8  8D430014  lw v1, 20(t2)                         
+BFC4AAEC  8D420024  lw v0, 36(t2)                         
+BFC4AAF0  00000000  sll zero, zero, 0                     
+BFC4AAF4  14400002  bne v0, zero, 0xBFC4AB00              
+BFC4AAF8  0062001B  divu v1, v0                           
+BFC4AAFC  0007000D  break                                 
+BFC4AB00  00005812  mflo t3                               
+BFC4AB04  8D420010  lw v0, 16(t2)                         
+BFC4AB08  00003821  addu a3, zero, zero                   
+BFC4AB0C  19600044  blez t3, 0xBFC4AC20                   
+BFC4AB10  00554821  addu t1, v0, s5                       
+BFC4AB14  256E0001  addiu t6, t3, 1                       
+BFC4AB18  25280008  addiu t0, t1, 8                       
+BFC4AB1C  8D220000  lw v0, 0(t1)                          
+BFC4AB20  9103FFFC  lbu v1, -4(t0)                        
+BFC4AB24  00503021  addu a2, v0, s0                       
+BFC4AB28  2C620007  sltiu v0, v1, 7                       
+BFC4AB2C  10400037  beq v0, zero, 0xBFC4AC0C              
+BFC4AB30  00031080  sll v0, v1, 2                         
+BFC4AB34  00581021  addu v0, v0, t8                       
+BFC4AB38  8C420000  lw v0, 0(v0)                          
+BFC4AB3C  00000000  sll zero, zero, 0                     
+BFC4AB40  00400008  jr v0                                 
+BFC4AB44  00000000  sll zero, zero, 0                     
+BFC4AB48  84C50000  lh a1, 0(a2)                          
+BFC4AB4C  8CC20000  lw v0, 0(a2)                          
+BFC4AB50  00B02821  addu a1, a1, s0                       
+BFC4AB54  004D1024  and v0, v0, t5                        
+BFC4AB58  30A3FFFF  andi v1, a1, 0xFFFF                   
+BFC4AB5C  00431025  or v0, v0, v1                         
+BFC4AB60  0BF12B03  j 0xBFC4AC0C                          
+BFC4AB64  ACC20000  sw v0, 0(a2)                          
+BFC4AB68  8CC50000  lw a1, 0(a2)                          
+BFC4AB6C  00000000  sll zero, zero, 0                     
+BFC4AB70  00B02821  addu a1, a1, s0                       
+BFC4AB74  0BF12B03  j 0xBFC4AC0C                          
+BFC4AB78  ACC50000  sw a1, 0(a2)                          
+BFC4AB7C  8CC50000  lw a1, 0(a2)                          
+BFC4AB80  8CC30000  lw v1, 0(a2)                          
+BFC4AB84  00AF1024  and v0, a1, t7                        
+BFC4AB88  00022880  sll a1, v0, 2                         
+BFC4AB8C  00D21024  and v0, a2, s2                        
+BFC4AB90  00A22825  or a1, a1, v0                         
+BFC4AB94  00B02821  addu a1, a1, s0                       
+BFC4AB98  00711824  and v1, v1, s1                        
+BFC4AB9C  00051100  sll v0, a1, 4                         
+BFC4ABA0  00021182  srl v0, v0, 6                         
+BFC4ABA4  00621825  or v1, v1, v0                         
+BFC4ABA8  0BF12B03  j 0xBFC4AC0C                          
+BFC4ABAC  ACC30000  sw v1, 0(a2)                          
+BFC4ABB0  8D040000  lw a0, 0(t0)                          
+BFC4ABB4  25080008  addiu t0, t0, 8                       
+BFC4ABB8  25290008  addiu t1, t1, 8                       
+BFC4ABBC  24E70001  addiu a3, a3, 1                       
+BFC4ABC0  84C50000  lh a1, 0(a2)                          
+BFC4ABC4  00902021  addu a0, a0, s0                       
+BFC4ABC8  84830000  lh v1, 0(a0)                          
+BFC4ABCC  00051400  sll v0, a1, 16                        
+BFC4ABD0  00432821  addu a1, v0, v1                       
+BFC4ABD4  00B02821  addu a1, a1, s0                       
+BFC4ABD8  000513C2  srl v0, a1, 15                        
+BFC4ABDC  24420001  addiu v0, v0, 1                       
+BFC4ABE0  00021042  srl v0, v0, 1                         
+BFC4ABE4  8CC30000  lw v1, 0(a2)                          
+BFC4ABE8  3042FFFF  andi v0, v0, 0xFFFF                   
+BFC4ABEC  006D1824  and v1, v1, t5                        
+BFC4ABF0  00621825  or v1, v1, v0                         
+BFC4ABF4  ACC30000  sw v1, 0(a2)                          
+BFC4ABF8  8C820000  lw v0, 0(a0)                          
+BFC4ABFC  30A3FFFF  andi v1, a1, 0xFFFF                   
+BFC4AC00  004D1024  and v0, v0, t5                        
+BFC4AC04  00431025  or v0, v0, v1                         
+BFC4AC08  AC820000  sw v0, 0(a0)                          
+BFC4AC0C  24E70001  addiu a3, a3, 1                       
+BFC4AC10  25080008  addiu t0, t0, 8                       
+BFC4AC14  00EB102A  slt v0, a3, t3                        
+BFC4AC18  1440FFC0  bne v0, zero, 0xBFC4AB1C              
+BFC4AC1C  25290008  addiu t1, t1, 8                       
+BFC4AC20  96620030  lhu v0, 48(s3)                        
+BFC4AC24  258C0001  addiu t4, t4, 1                       
+BFC4AC28  0182102A  slt v0, t4, v0                        
+BFC4AC2C  1440FFAA  bne v0, zero, 0xBFC4AAD8              
+BFC4AC30  254A0028  addiu t2, t2, 40                      
+BFC4AC34  8FBF0028  lw ra, 40(sp)                         
+BFC4AC38  8FB50024  lw s5, 36(sp)                         
+BFC4AC3C  8FB40020  lw s4, 32(sp)                         
+BFC4AC40  8FB3001C  lw s3, 28(sp)                         
+BFC4AC44  8FB20018  lw s2, 24(sp)                         
+BFC4AC48  8FB10014  lw s1, 20(sp)                         
+BFC4AC4C  8FB00010  lw s0, 16(sp)                         
+BFC4AC50  03E00008  jr ra                                 
+BFC4AC54  27BD0030  addiu sp, sp, 48                      
+BFC4AC58  00063082  srl a2, a2, 2                         
+BFC4AC5C  00063080  sll a2, a2, 2                         
+BFC4AC60  00861821  addu v1, a0, a2                       
+BFC4AC64  0083102B  sltu v0, a0, v1                       
+BFC4AC68  10400007  beq v0, zero, 0xBFC4AC88              
+BFC4AC6C  00000000  sll zero, zero, 0                     
+BFC4AC70  8C820000  lw v0, 0(a0)                          
+BFC4AC74  24840004  addiu a0, a0, 4                       
+BFC4AC78  ACA20000  sw v0, 0(a1)                          
+BFC4AC7C  0083102B  sltu v0, a0, v1                       
+BFC4AC80  1440FFFB  bne v0, zero, 0xBFC4AC70              
+BFC4AC84  24A50004  addiu a1, a1, 4                       
+BFC4AC88  03E00008  jr ra                                 
+BFC4AC8C  00000000  sll zero, zero, 0                     
+BFC4AC90  18A00005  blez a1, 0xBFC4ACA8                   
+BFC4AC94  00000000  sll zero, zero, 0                     
+BFC4AC98  AC800000  sw zero, 0(a0)                        
+BFC4AC9C  24A5FFFF  addiu a1, a1, -1                      
+BFC4ACA0  1CA0FFFD  bgtz a1, 0xBFC4AC98                   
+BFC4ACA4  24840004  addiu a0, a0, 4                       
+BFC4ACA8  03E00008  jr ra                                 
+BFC4ACAC  00000000  sll zero, zero, 0                     
+BFC4ACB0  00803821  addu a3, a0, zero                     
+BFC4ACB4  00E5102B  sltu v0, a3, a1                       
+BFC4ACB8  10400024  beq v0, zero, 0xBFC4AD4C              
+BFC4ACBC  00004021  addu t0, zero, zero                   
+BFC4ACC0  3C094553  lui t1, 0x4553                        
+BFC4ACC4  35294552  ori t1, t1, 0x4552                    
+BFC4ACC8  240B0054  addiu t3, zero, 84                    
+BFC4ACCC  240AFFF0  addiu t2, zero, -16                   
+BFC4ACD0  24E3001C  addiu v1, a3, 28                      
+BFC4ACD4  8CE20000  lw v0, 0(a3)                          
+BFC4ACD8  00000000  sll zero, zero, 0                     
+BFC4ACDC  14490016  bne v0, t1, 0xBFC4AD38                
+BFC4ACE0  00000000  sll zero, zero, 0                     
+BFC4ACE4  8C62FFE8  lw v0, -24(v1)                        
+BFC4ACE8  00000000  sll zero, zero, 0                     
+BFC4ACEC  144B0012  bne v0, t3, 0xBFC4AD38                
+BFC4ACF0  00000000  sll zero, zero, 0                     
+BFC4ACF4  8462FFEC  lh v0, -20(v1)                        
+BFC4ACF8  00000000  sll zero, zero, 0                     
+BFC4ACFC  1440000E  bne v0, zero, 0xBFC4AD38              
+BFC4AD00  00000000  sll zero, zero, 0                     
+BFC4AD04  8C62FFF0  lw v0, -16(v1)                        
+BFC4AD08  00000000  sll zero, zero, 0                     
+BFC4AD0C  2442000F  addiu v0, v0, 15                      
+BFC4AD10  004A1024  and v0, v0, t2                        
+BFC4AD14  14480008  bne v0, t0, 0xBFC4AD38                
+BFC4AD18  00C01021  addu v0, a2, zero                     
+BFC4AD1C  ACC40000  sw a0, 0(a2)                          
+BFC4AD20  ACC70004  sw a3, 4(a2)                          
+BFC4AD24  8C630000  lw v1, 0(v1)                          
+BFC4AD28  00000000  sll zero, zero, 0                     
+BFC4AD2C  00E31821  addu v1, a3, v1                       
+BFC4AD30  03E00008  jr ra                                 
+BFC4AD34  AC430008  sw v1, 8(v0)                          
+BFC4AD38  24630010  addiu v1, v1, 16                      
+BFC4AD3C  24E70010  addiu a3, a3, 16                      
+BFC4AD40  00E5102B  sltu v0, a3, a1                       
+BFC4AD44  1440FFE3  bne v0, zero, 0xBFC4ACD4              
+BFC4AD48  25080010  addiu t0, t0, 16                      
+BFC4AD4C  ACC00000  sw zero, 0(a2)                        
+BFC4AD50  03E00008  jr ra                                 
+BFC4AD54  00001021  addu v0, zero, zero                   
+BFC4AD58  27BDFFF0  addiu sp, sp, -16                     
+BFC4AD5C  00004821  addu t1, zero, zero                   
+BFC4AD60  01205021  addu t2, t1, zero                     
+BFC4AD64  8C880004  lw t0, 4(a0)                          
+BFC4AD68  01203821  addu a3, t1, zero                     
+BFC4AD6C  AFA00008  sw zero, 8(sp)                        
+BFC4AD70  AFA00004  sw zero, 4(sp)                        
+BFC4AD74  AFA00000  sw zero, 0(sp)                        
+BFC4AD78  80A20000  lb v0, 0(a1)                          
+BFC4AD7C  90A30000  lbu v1, 0(a1)                         
+BFC4AD80  28420021  slti v0, v0, 33                       
+BFC4AD84  14400006  bne v0, zero, 0xBFC4ADA0              
+BFC4AD88  03A71021  addu v0, sp, a3                       
+BFC4AD8C  A0430000  sb v1, 0(v0)                          
+BFC4AD90  24E70001  addiu a3, a3, 1                       
+BFC4AD94  28E2000C  slti v0, a3, 12                       
+BFC4AD98  1440FFF7  bne v0, zero, 0xBFC4AD78              
+BFC4AD9C  24A50001  addiu a1, a1, 1                       
+BFC4ADA0  8D020000  lw v0, 0(t0)                          
+BFC4ADA4  00000000  sll zero, zero, 0                     
+BFC4ADA8  1040002D  beq v0, zero, 0xBFC4AE60              
+BFC4ADAC  00001021  addu v0, zero, zero                   
+BFC4ADB0  87A70008  lh a3, 8(sp)                          
+BFC4ADB4  240BFFF0  addiu t3, zero, -16                   
+BFC4ADB8  2505000A  addiu a1, t0, 10                      
+BFC4ADBC  8D030000  lw v1, 0(t0)                          
+BFC4ADC0  8FA20000  lw v0, 0(sp)                          
+BFC4ADC4  00000000  sll zero, zero, 0                     
+BFC4ADC8  14620019  bne v1, v0, 0xBFC4AE30                
+BFC4ADCC  00000000  sll zero, zero, 0                     
+BFC4ADD0  8CA3FFFA  lw v1, -6(a1)                         
+BFC4ADD4  8FA20004  lw v0, 4(sp)                          
+BFC4ADD8  00000000  sll zero, zero, 0                     
+BFC4ADDC  14620014  bne v1, v0, 0xBFC4AE30                
+BFC4ADE0  00000000  sll zero, zero, 0                     
+BFC4ADE4  84A2FFFE  lh v0, -2(a1)                         
+BFC4ADE8  00000000  sll zero, zero, 0                     
+BFC4ADEC  14470010  bne v0, a3, 0xBFC4AE30                
+BFC4ADF0  00000000  sll zero, zero, 0                     
+BFC4ADF4  ACC80000  sw t0, 0(a2)                          
+BFC4ADF8  8C820000  lw v0, 0(a0)                          
+BFC4ADFC  ACC00008  sw zero, 8(a2)                        
+BFC4AE00  00491021  addu v0, v0, t1                       
+BFC4AE04  ACC20004  sw v0, 4(a2)                          
+BFC4AE08  84A20000  lh v0, 0(a1)                          
+BFC4AE0C  00000000  sll zero, zero, 0                     
+BFC4AE10  10400005  beq v0, zero, 0xBFC4AE28              
+BFC4AE14  00000000  sll zero, zero, 0                     
+BFC4AE18  8C820008  lw v0, 8(a0)                          
+BFC4AE1C  00000000  sll zero, zero, 0                     
+BFC4AE20  004A1021  addu v0, v0, t2                       
+BFC4AE24  ACC20008  sw v0, 8(a2)                          
+BFC4AE28  0BF12B98  j 0xBFC4AE60                          
+BFC4AE2C  00C01021  addu v0, a2, zero                     
+BFC4AE30  8CA20002  lw v0, 2(a1)                          
+BFC4AE34  84A30000  lh v1, 0(a1)                          
+BFC4AE38  24A50010  addiu a1, a1, 16                      
+BFC4AE3C  25080010  addiu t0, t0, 16                      
+BFC4AE40  2442000F  addiu v0, v0, 15                      
+BFC4AE44  004B1024  and v0, v0, t3                        
+BFC4AE48  01224821  addu t1, t1, v0                       
+BFC4AE4C  8D020000  lw v0, 0(t0)                          
+BFC4AE50  00000000  sll zero, zero, 0                     
+BFC4AE54  1440FFD9  bne v0, zero, 0xBFC4ADBC              
+BFC4AE58  01435021  addu t2, t2, v1                       
+BFC4AE5C  00001021  addu v0, zero, zero                   
+BFC4AE60  03E00008  jr ra                                 
+BFC4AE64  27BD0010  addiu sp, sp, 16                      
+BFC4AE68  8C820000  lw v0, 0(a0)                          
+BFC4AE6C  00000000  sll zero, zero, 0                     
+BFC4AE70  8442000A  lh v0, 10(v0)                         
+BFC4AE74  8C840008  lw a0, 8(a0)                          
+BFC4AE78  00021082  srl v0, v0, 2                         
+BFC4AE7C  00021080  sll v0, v0, 2                         
+BFC4AE80  00823021  addu a2, a0, v0                       
+BFC4AE84  0086102B  sltu v0, a0, a2                       
+BFC4AE88  1040000E  beq v0, zero, 0xBFC4AEC4              
+BFC4AE8C  00000000  sll zero, zero, 0                     
+BFC4AE90  8C830000  lw v1, 0(a0)                          
+BFC4AE94  00000000  sll zero, zero, 0                     
+BFC4AE98  00031602  srl v0, v1, 24                        
+BFC4AE9C  14450003  bne v0, a1, 0xBFC4AEAC                
+BFC4AEA0  00031402  srl v0, v1, 16                        
+BFC4AEA4  03E00008  jr ra                                 
+BFC4AEA8  00801021  addu v0, a0, zero                     
+BFC4AEAC  304200FC  andi v0, v0, 0x00FC                   
+BFC4AEB0  24420004  addiu v0, v0, 4                       
+BFC4AEB4  00822021  addu a0, a0, v0                       
+BFC4AEB8  0086102B  sltu v0, a0, a2                       
+BFC4AEBC  1440FFF4  bne v0, zero, 0xBFC4AE90              
+BFC4AEC0  00000000  sll zero, zero, 0                     
+BFC4AEC4  03E00008  jr ra                                 
+BFC4AEC8  00001021  addu v0, zero, zero                   
+BFC4AECC  00000000  sll zero, zero, 0                     
+BFC4AED0  40086000  mfc0 t0, C0R12                        
+BFC4AED4  00000000  sll zero, zero, 0                     
+BFC4AED8  3C0CBFC5  lui t4, 0xBFC5                        
+BFC4AEDC  258CAEEC  addiu t4, t4, -20756                  
+BFC4AEE0  3C01A000  lui at, 0xA000                        
+BFC4AEE4  01816025  or t4, t4, at                         
+BFC4AEE8  01800008  jr t4                                 
+BFC4AEEC  40806000  mtc0 zero, C0R12                      
+BFC4AEF0  00000000  sll zero, zero, 0                     
+BFC4AEF4  00000000  sll zero, zero, 0                     
+BFC4AEF8  3C0EBF80  lui t6, 0xBF80                        
+BFC4AEFC  8DCE1450  lw t6, 5200(t6)                       
+BFC4AF00  00000000  sll zero, zero, 0                     
+BFC4AF04  240FFFFE  addiu t7, zero, -2                    
+BFC4AF08  01CF4824  and t1, t6, t7                        
+BFC4AF0C  3C01BF80  lui at, 0xBF80                        
+BFC4AF10  AC291450  sw t1, 5200(at)                       
+BFC4AF14  3C01BF80  lui at, 0xBF80                        
+BFC4AF18  8C201450  lw zero, 5200(at)                     
+BFC4AF1C  3C0FBF80  lui t7, 0xBF80                        
+BFC4AF20  8DEF1578  lw t7, 5496(t7)                       
+BFC4AF24  3C01BF80  lui at, 0xBF80                        
+BFC4AF28  AC201578  sw zero, 5496(at)                     
+BFC4AF2C  3C01BF80  lui at, 0xBF80                        
+BFC4AF30  8C201578  lw zero, 5496(at)                     
+BFC4AF34  3C0DFFFE  lui t5, 0xFFFE                        
+BFC4AF38  8DAD0130  lw t5, 304(t5)                        
+BFC4AF3C  24090C04  addiu t1, zero, 3076                  
+BFC4AF40  3C01FFFE  lui at, 0xFFFE                        
+BFC4AF44  AC290130  sw t1, 304(at)                        
+BFC4AF48  3C0C0001  lui t4, 0x0001                        
+BFC4AF4C  408C6000  mtc0 t4, C0R12                        
+BFC4AF50  00000000  sll zero, zero, 0                     
+BFC4AF54  00000000  sll zero, zero, 0                     
+BFC4AF58  240A0000  addiu t2, zero, 0                     
+BFC4AF5C  240B0F80  addiu t3, zero, 3968                  
+BFC4AF60  AD400000  sw zero, 0(t2)                        
+BFC4AF64  AD400010  sw zero, 16(t2)                       
+BFC4AF68  AD400020  sw zero, 32(t2)                       
+BFC4AF6C  AD400030  sw zero, 48(t2)                       
+BFC4AF70  AD400040  sw zero, 64(t2)                       
+BFC4AF74  AD400050  sw zero, 80(t2)                       
+BFC4AF78  AD400060  sw zero, 96(t2)                       
+BFC4AF7C  AD400070  sw zero, 112(t2)                      
+BFC4AF80  154BFFF7  bne t2, t3, 0xBFC4AF60                
+BFC4AF84  214A0080  addi t2, t2, 128                      
+BFC4AF88  40806000  mtc0 zero, C0R12                      
+BFC4AF8C  00000000  sll zero, zero, 0                     
+BFC4AF90  3C01FFFE  lui at, 0xFFFE                        
+BFC4AF94  AC2D0130  sw t5, 304(at)                        
+BFC4AF98  3C01FFFE  lui at, 0xFFFE                        
+BFC4AF9C  8C200130  lw zero, 304(at)                      
+BFC4AFA0  00000000  sll zero, zero, 0                     
+BFC4AFA4  3C01BF80  lui at, 0xBF80                        
+BFC4AFA8  AC2F1578  sw t7, 5496(at)                       
+BFC4AFAC  3C01BF80  lui at, 0xBF80                        
+BFC4AFB0  8C201578  lw zero, 5496(at)                     
+BFC4AFB4  3C01BF80  lui at, 0xBF80                        
+BFC4AFB8  AC2E1450  sw t6, 5200(at)                       
+BFC4AFBC  3C01BF80  lui at, 0xBF80                        
+BFC4AFC0  8C201450  lw zero, 5200(at)                     
+BFC4AFC4  40886000  mtc0 t0, C0R12                        
+BFC4AFC8  00000000  sll zero, zero, 0                     
+BFC4AFCC  03E00008  jr ra                                 
+BFC4AFD0  00000000  sll zero, zero, 0                     
+BFC4AFD4  40086000  mfc0 t0, C0R12                        
+BFC4AFD8  00000000  sll zero, zero, 0                     
+BFC4AFDC  3C0CBFC5  lui t4, 0xBFC5                        
+BFC4AFE0  258CAFF0  addiu t4, t4, -20496                  
+BFC4AFE4  3C01A000  lui at, 0xA000                        
+BFC4AFE8  01816025  or t4, t4, at                         
+BFC4AFEC  01800008  jr t4                                 
+BFC4AFF0  40806000  mtc0 zero, C0R12                      
+BFC4AFF4  00000000  sll zero, zero, 0                     
+BFC4AFF8  00000000  sll zero, zero, 0                     
+BFC4AFFC  3C0EBF80  lui t6, 0xBF80                        
+BFC4B000  8DCE1450  lw t6, 5200(t6)                       
+BFC4B004  00000000  sll zero, zero, 0                     
+BFC4B008  240FFFFE  addiu t7, zero, -2                    
+BFC4B00C  01CF4824  and t1, t6, t7                        
+BFC4B010  3C01BF80  lui at, 0xBF80                        
+BFC4B014  AC291450  sw t1, 5200(at)                       
+BFC4B018  3C01BF80  lui at, 0xBF80                        
+BFC4B01C  8C201450  lw zero, 5200(at)                     
+BFC4B020  3C0FBF80  lui t7, 0xBF80                        
+BFC4B024  8DEF1578  lw t7, 5496(t7)                       
+BFC4B028  3C01BF80  lui at, 0xBF80                        
+BFC4B02C  AC201578  sw zero, 5496(at)                     
+BFC4B030  3C01BF80  lui at, 0xBF80                        
+BFC4B034  8C201578  lw zero, 5496(at)                     
+BFC4B038  3C0DFFFE  lui t5, 0xFFFE                        
+BFC4B03C  8DAD0130  lw t5, 304(t5)                        
+BFC4B040  240900C4  addiu t1, zero, 196                   
+BFC4B044  3C01FFFE  lui at, 0xFFFE                        
+BFC4B048  AC290130  sw t1, 304(at)                        
+BFC4B04C  3C0C0001  lui t4, 0x0001                        
+BFC4B050  408C6000  mtc0 t4, C0R12                        
+BFC4B054  00000000  sll zero, zero, 0                     
+BFC4B058  00000000  sll zero, zero, 0                     
+BFC4B05C  240A0000  addiu t2, zero, 0                     
+BFC4B060  240B0380  addiu t3, zero, 896                   
+BFC4B064  AD400000  sw zero, 0(t2)                        
+BFC4B068  AD400010  sw zero, 16(t2)                       
+BFC4B06C  AD400020  sw zero, 32(t2)                       
+BFC4B070  AD400030  sw zero, 48(t2)                       
+BFC4B074  AD400040  sw zero, 64(t2)                       
+BFC4B078  AD400050  sw zero, 80(t2)                       
+BFC4B07C  AD400060  sw zero, 96(t2)                       
+BFC4B080  AD400070  sw zero, 112(t2)                      
+BFC4B084  154BFFF7  bne t2, t3, 0xBFC4B064                
+BFC4B088  214A0080  addi t2, t2, 128                      
+BFC4B08C  40806000  mtc0 zero, C0R12                      
+BFC4B090  00000000  sll zero, zero, 0                     
+BFC4B094  3C01FFFE  lui at, 0xFFFE                        
+BFC4B098  AC2D0130  sw t5, 304(at)                        
+BFC4B09C  3C01FFFE  lui at, 0xFFFE                        
+BFC4B0A0  8C200130  lw zero, 304(at)                      
+BFC4B0A4  00000000  sll zero, zero, 0                     
+BFC4B0A8  3C01BF80  lui at, 0xBF80                        
+BFC4B0AC  AC2F1578  sw t7, 5496(at)                       
+BFC4B0B0  3C01BF80  lui at, 0xBF80                        
+BFC4B0B4  8C201578  lw zero, 5496(at)                     
+BFC4B0B8  3C01BF80  lui at, 0xBF80                        
+BFC4B0BC  AC2E1450  sw t6, 5200(at)                       
+BFC4B0C0  3C01BF80  lui at, 0xBF80                        
+BFC4B0C4  8C201450  lw zero, 5200(at)                     
+BFC4B0C8  40886000  mtc0 t0, C0R12                        
+BFC4B0CC  00000000  sll zero, zero, 0                     
+BFC4B0D0  03E00008  jr ra                                 
+BFC4B0D4  00000000  sll zero, zero, 0                     
+BFC4B0D8  40086000  mfc0 t0, C0R12                        
+BFC4B0DC  00000000  sll zero, zero, 0                     
+BFC4B0E0  3C0CBFC5  lui t4, 0xBFC5                        
+BFC4B0E4  258CB0F4  addiu t4, t4, -20236                  
+BFC4B0E8  3C01A000  lui at, 0xA000                        
+BFC4B0EC  01816025  or t4, t4, at                         
+BFC4B0F0  01800008  jr t4                                 
+BFC4B0F4  40806000  mtc0 zero, C0R12                      
+BFC4B0F8  00000000  sll zero, zero, 0                     
+BFC4B0FC  3C01FFFE  lui at, 0xFFFE                        
+BFC4B100  AC240130  sw a0, 304(at)                        
+BFC4B104  3C01FFFE  lui at, 0xFFFE                        
+BFC4B108  8C200130  lw zero, 304(at)                      
+BFC4B10C  00000000  sll zero, zero, 0                     
+BFC4B110  40886000  mtc0 t0, C0R12                        
+BFC4B114  00000000  sll zero, zero, 0                     
+BFC4B118  03E00008  jr ra                                 
+BFC4B11C  00000000  sll zero, zero, 0                     
+BFC4B120  64646121  .word 0x64646121                      
+BFC4B124  00002072  .word 0x00002072                      
+BFC4B128  00000000  sll zero, zero, 0                     
+BFC4B12C  00000000  sll zero, zero, 0                     
+BFC4B130  BFC4AC0C  .word 0xBFC4AC0C                      
+BFC4B134  BFC4AB48  .word 0xBFC4AB48                      
+BFC4B138  BFC4AB68  .word 0xBFC4AB68                      
+BFC4B13C  BFC4AC0C  .word 0xBFC4AC0C                      
+BFC4B140  BFC4AB7C  .word 0xBFC4AB7C                      
+BFC4B144  BFC4ABB0  .word 0xBFC4ABB0                      
+BFC4B148  BFC4AC0C  .word 0xBFC4AC0C                      
+BFC4B14C  00000000  sll zero, zero, 0                     
+BFC4B150  00000000  sll zero, zero, 0                     
+BFC4B154  42504F49  .word 0x42504F49                      
+BFC4B158  4E4F4354  .word 0x4E4F4354                      
+BFC4B15C  00000046  srlv zero, zero, zero                 
