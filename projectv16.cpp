@@ -2141,8 +2141,16 @@ static void ps2_mark_guest_write(u8* destination, u32 bytes) {
     const uintptr_t spr = (uintptr_t)ps2_spr;
     if (dst >= ram && dst + bytes <= ram + PS2_RAM_SIZE)
         ps2_ram_write_mark((u32)(dst - ram), bytes);
-    else if (dst >= iop && dst + bytes <= iop + sizeof(g_sif.iop_ram))
+    else if (dst >= iop && dst + bytes <= iop + sizeof(g_sif.iop_ram)) {
+        const u32 offset = (u32)(dst - iop);
+        ++g_ee_iop_ram_write_count;
+        if (g_ee_iop_ram_write_count <= 64u ||
+            ((u64)offset <= 0x58u && (u64)offset + bytes > 0x58u))
+            fprintf(stderr, "[ee:iop-ram-bulk-write] n=%llu offset=%08X bytes=%u first=%08X\\n",
+                (unsigned long long)g_ee_iop_ram_write_count, offset, bytes,
+                bytes >= 4u ? *(const u32*)(const void*)destination : (u32)destination[0]);
         ps2_iop_ram_write_mark();
+    }
     else if (dst >= spr && dst + bytes <= spr + PS2_SPR_SIZE)
         ps2_spr_write_mark();
 }
