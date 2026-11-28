@@ -404,6 +404,18 @@ run([iop_cpu_test], env={**os.environ,
                          "ASAN_OPTIONS": "detect_leaks=0:halt_on_error=1",
                          "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1"})
 
+# IOP SIF DMA: SIF0 tag/TTE, SIF1 receive/resume, FIFO backpressure and DICR2 IRQs.
+iop_dma_test = BUILD / "iop_dma_test"
+run([gcc, "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Wpedantic",
+     "-Wconversion", "-Wshadow", "-Wformat=2", "-Werror",
+     "-fsanitize=address,undefined", "-fno-omit-frame-pointer",
+     "-I", ROOT / "vu0_micro", ROOT / "vu0_micro/iop_dma.c",
+     ROOT / "vu0_micro/sif.c", TESTS / "iop_dma_harness.c",
+     "-o", iop_dma_test])
+run([iop_dma_test], env={**os.environ,
+                         "ASAN_OPTIONS": "detect_leaks=0:halt_on_error=1",
+                         "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1"})
+
 # Raw IOPBOOT ROM decoder: verify R3000A decoding and BIOS module-address mapping.
 run([sys.executable, ROOT / "tests/test_iopboot_disasm.py"])
 run([sys.executable, ROOT / "tests/test_iopbtconf_compare.py"])
