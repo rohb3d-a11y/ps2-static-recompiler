@@ -9,6 +9,7 @@ on:
       - projectv16.cpp
       - vu0_micro/**
       - tests/**
+      - diagnostics/retail-iop-boot-handoff.md
       - tools/**
       - .github/workflows/retail-elf-probe.yml
   push:
