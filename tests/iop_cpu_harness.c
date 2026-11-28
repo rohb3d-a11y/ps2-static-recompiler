@@ -344,6 +344,38 @@ static void test_sif_control_register_fixed_bits(void) {
     }
 }
 
+static void test_iop_kseg1_sif_bus_aliases(void) {
+    SIFState sif;
+    IOPCPU cpu;
+    IOPBus bus;
+    sif_init(&sif);
+    bus.opaque = &sif;
+    bus.read = sif_bus_read;
+    bus.write = sif_bus_write;
+
+    /* KSEG1 aliases must be normalized before the attached SIF bus callback. */
+    const uint32_t program[] = {
+        0x3C08BD00u, /* lui t0,0xbd00 */
+        0x35080040u, /* ori t0,t0,0x0040: SIF_CTRL through KSEG1 */
+        0x8D090000u, /* lw t1,0(t0) */
+        0xAC090100u, /* sw t1,0x0100(zero) */
+        0x2508FFF0u, /* addiu t0,t0,-16: SIF_SMFLAG at 0xBD000030 */
+        0x24091234u, /* addiu t1,zero,0x1234 */
+        0xAD090000u  /* sw t1,0(t0): write SIF_SMFLAG through KSEG1 */
+    };
+    memcpy(sif.iop_ram + 0x1300u, program, sizeof(program));
+    iop_cpu_init(&cpu, sif.iop_ram, sizeof(sif.iop_ram), NULL, 0u, &bus);
+    iop_cpu_set_pc(&cpu, 0x1300u);
+    IOPRunResult run = iop_cpu_run(&cpu, sizeof(program) / sizeof(program[0]));
+    assert(run.result == IOP_STEP_OK);
+    assert(run.executed == sizeof(program) / sizeof(program[0]));
+
+    uint32_t observed = 0u;
+    memcpy(&observed, sif.iop_ram + 0x100u, sizeof(observed));
+    assert(observed == 0xF0000002u);
+    assert(sif_read_ee_reg(&sif, SIF_EE_REG_BASE + SIF_REG_SMFLAG) == 0x1234u);
+}
+
 static void test_iop_cpu_sif_mailbox(void) {
     SIFState sif;
     IOPCPU cpu;
@@ -432,6 +464,7 @@ int main(void) {
     test_exception_in_delay_slot();
     test_signed_overflow_exception();
     test_sif_control_register_fixed_bits();
+    test_iop_kseg1_sif_bus_aliases();
     test_iop_cpu_sif_mailbox();
     test_iop_interrupt_delivery_and_timer_compare();
     puts("IOP R3000A + SIF integration tests: PASS");
