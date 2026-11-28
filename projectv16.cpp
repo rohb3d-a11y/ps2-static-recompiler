@@ -2148,7 +2148,7 @@ static void ps2_mark_guest_write(u8* destination, u32 bytes) {
             ((u64)offset <= 0x58u && (u64)offset + bytes > 0x58u)) {
             u32 first = 0u;
             memcpy(&first, destination, bytes >= 4u ? 4u : bytes);
-            fprintf(stderr, "[ee:iop-ram-bulk-write] n=%llu offset=%08X bytes=%u first=%08X\\n",
+            fprintf(stderr, "[ee:iop-ram-bulk-write] n=%llu offset=%08X bytes=%u first=%08X\n",
                 (unsigned long long)g_ee_iop_ram_write_count, offset, bytes, first);
         }
         ps2_iop_ram_write_mark();
@@ -3917,9 +3917,9 @@ int main(int argc, char** argv) {
             (unsigned long long)g_sif_smflag_polls,
             g_sif_getreg_last_index, g_sif_getreg_last_value,
             sif_get_reg(&g_sif, SIF_LEGACY_REG_SMFLAG));
-    fprintf(stderr, "[ps2] EE writes into IOP RAM=%llu word58=%08X\n",
-            (unsigned long long)g_ee_iop_ram_write_count,
-            *(const u32*)(const void*)(g_sif.iop_ram + 0x58u));
+    { u32 word58 = 0u; memcpy(&word58, g_sif.iop_ram + 0x58u, sizeof(word58));
+      fprintf(stderr, "[ps2] EE writes into IOP RAM=%llu word58=%08X\n",
+            (unsigned long long)g_ee_iop_ram_write_count, word58); }
     fprintf(stderr, "[ps2] run finished: unimplemented=%u unmapped-mmio=%u strict=%d syscalls=%u exceptions=%u traced-mmio=%u\n",
             g_unimpl_count, g_hw_unmapped_count, g_strict_mode,
             g_syscall_count, g_exception_count, g_mmio_trace_count);
