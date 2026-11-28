@@ -96,8 +96,11 @@ static int read_section(const uint8_t *file, size_t file_size,
                         uint32_t offset, uint32_t index, uint16_t entsize,
                         ElfSection *section) {
     uint64_t pos = (uint64_t)offset + (uint64_t)index * entsize;
-    if (entsize < ELF_SECTION_HEADER_SIZE || pos + ELF_SECTION_HEADER_SIZE > file_size)
+    if (entsize < ELF_SECTION_HEADER_SIZE || pos + ELF_SECTION_HEADER_SIZE > file_size) {
+        fprintf(stderr, "[iop:elf-bounds] section-header index=%u offset=%08X entsize=%u file=%zu\\n",
+                index, offset, entsize, file_size);
         return 0;
+    }
     const uint8_t *p = file + (size_t)pos;
     section->name = get32(p + 0);
     section->type = get32(p + 4);
@@ -116,10 +119,12 @@ static int read_symbol(const uint8_t *file, size_t file_size,
                        ElfSymbol *symbol) {
     uint32_t entsize = symtab->entry_size ? symtab->entry_size : ELF_SYMBOL_SIZE;
     uint64_t pos = (uint64_t)symtab->offset + (uint64_t)index * entsize;
-    if (entsize < ELF_SYMBOL_SIZE || pos + ELF_SYMBOL_SIZE > file_size)
+    if (entsize < ELF_SYMBOL_SIZE || pos + ELF_SYMBOL_SIZE > file_size ||
+        (uint64_t)(index + 1u) * entsize > symtab->size) {
+        fprintf(stderr, "[iop:elf-bounds] symbol index=%u off=%08X entsize=%u symtab-size=%08X file=%zu\\n",
+                index, symtab->offset, entsize, symtab->size, file_size);
         return 0;
-    if ((uint64_t)(index + 1u) * entsize > symtab->size)
-        return 0;
+    }
     const uint8_t *p = file + (size_t)pos;
     symbol->name = get32(p + 0);
     symbol->value = get32(p + 4);
@@ -470,8 +475,11 @@ IOPElfResult iop_elf_load(const uint8_t *file, size_t file_size,
             }
         }
     }
-    if (!have_entry || !ram_span(ram_size, entry_point, 4u))
+    if (!have_entry || !ram_span(ram_size, entry_point, 4u)) {
+        fprintf(stderr, "[iop:elf-entry] have=%d entry=%08X gp=%08X low=%08X high=%08X ram=%zu\\n",
+                have_entry, entry_point, gp, low, high, ram_size);
         return IOP_ELF_ERR_FORMAT;
+    }
 
     image->entry = entry_point;
     image->gp = gp;
