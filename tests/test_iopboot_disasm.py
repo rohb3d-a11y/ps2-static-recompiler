@@ -68,7 +68,7 @@ class BiosModuleDisassemblerTests(unittest.TestCase):
         reset_size = 0x600
 
         def entry(name: bytes, size: int) -> bytes:
-            return name.ljust(10, b"\\x00")[:10] + bytes(2) + size.to_bytes(4, "little")
+            return name.ljust(10, b"\x00")[:10] + bytes(2) + size.to_bytes(4, "little")
 
         romdir = reset_size
         table = (
