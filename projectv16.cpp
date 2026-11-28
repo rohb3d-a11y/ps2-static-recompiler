@@ -1748,6 +1748,7 @@ int g_iop_initialized = 0;
 static int g_iop_trace = 0;
 static u32 g_iop_scheduler_accumulator = 0u;
 static u32 g_iop_sif_trace_reads = 0u, g_iop_sif_trace_writes = 0u;
+static u32 g_iop_boot_loop_trace = 0u;
 static int g_iop_scheduler_logged = 0;
 static u32 g_iop_exc_last_code = UINT32_MAX, g_iop_exc_last_pc = UINT32_MAX;
 static u32 g_iop_exc_last_instruction = UINT32_MAX, g_iop_exc_last_bad = UINT32_MAX;
@@ -3472,7 +3473,7 @@ static void ps2_iop_dump_pc_state(const char* phase) {
     const u32 start = early_boot ? 0u :
         ((pc_offset >= 0x20u ? pc_offset - 0x20u : 0u) & ~3u);
     const u32 end = early_boot
-        ? (0x140u < SIF_IOP_RAM_SIZE ? 0x140u : SIF_IOP_RAM_SIZE)
+        ? (0x200u < SIF_IOP_RAM_SIZE ? 0x200u : SIF_IOP_RAM_SIZE)
         : ((start + 0x60u < SIF_IOP_RAM_SIZE) ? start + 0x60u : SIF_IOP_RAM_SIZE);
     u32 wait_count = 0u, wait_flag = 0u;
     memcpy(&wait_count, g_sif.iop_ram + 0x58u, sizeof(wait_count));
@@ -3526,6 +3527,21 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
         u32 pc = g_iop_cpu.pc;
         IOPStepResult result = iop_cpu_step(&g_iop_cpu);
         ++executed;
+        if (g_iop_trace && pc >= 0x00000100u && pc < 0x00000200u &&
+            g_iop_boot_loop_trace < 128u) {
+            u32 mem58 = 0u, flag1cc0 = 0u;
+            memcpy(&mem58, g_sif.iop_ram + 0x58u, sizeof(mem58));
+            memcpy(&flag1cc0, g_sif.iop_ram + 0x1CC0u, sizeof(flag1cc0));
+            fprintf(stderr,
+                "[iop:boot-loop] n=%u pc=%08X instr=%08X next=%08X v0=%08X v1=%08X "
+                "a0=%08X a1=%08X a2=%08X a3=%08X t0=%08X t1=%08X s0=%08X s1=%08X "
+                "sp=%08X fp=%08X mem58=%08X flag1CC0=%08X result=%u\\n",
+                g_iop_boot_loop_trace++, pc, g_iop_cpu.last_instruction,
+                g_iop_cpu.next_pc, g_iop_cpu.r[2], g_iop_cpu.r[3],
+                g_iop_cpu.r[4], g_iop_cpu.r[5], g_iop_cpu.r[6], g_iop_cpu.r[7],
+                g_iop_cpu.r[8], g_iop_cpu.r[9], g_iop_cpu.r[16], g_iop_cpu.r[17],
+                g_iop_cpu.r[29], g_iop_cpu.r[30], mem58, flag1cc0, (unsigned)result);
+        }
         if (g_iop_trace && !interleaved && executed <= 160u) {
             fprintf(stderr,
                 "[iop:step] n=%llu pc=%08X instr=%08X result=%u sp=%08X fp=%08X ra=%08X v0=%08X a0=%08X a1=%08X status=%08X cause=%08X\n",
