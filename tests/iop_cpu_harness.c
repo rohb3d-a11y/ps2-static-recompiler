@@ -209,49 +209,25 @@ static void test_iop_kseg1_internal_irq_register(void) {
     assert(value == 0x10u);
 }
 
-static void test_iop_ram_mirror_window(void) {
+static void test_iop_ram_end_is_unmapped(void) {
     uint8_t ram[IOP_RAM_DEFAULT_SIZE] = {0};
     IOPCPU cpu;
     const uint32_t program[] = {
-        0x3C080020u, /* lui t0,0x0020: second 2 MiB mirror */
-        0x24091234u, /* addiu t1,zero,0x1234 */
-        0xAD090078u, /* sw t1,0x78(t0) -> RAM offset 0x78 */
-        0x240A0078u, /* addiu t2,zero,0x78 */
-        0x8D4B0000u  /* lw t3,0(t2) -> read first mirror */
-    };
-    memcpy(ram + 0x1A00u, program, sizeof(program));
-    iop_cpu_init(&cpu, ram, sizeof(ram), NULL, 0u, NULL);
-    iop_cpu_set_pc(&cpu, 0x1A00u);
-    IOPRunResult run = iop_cpu_run(&cpu, 5u);
-    assert(run.result == IOP_STEP_OK && run.executed == 5u);
-    assert(cpu.r[11] == 0x1234u);
-    uint32_t stored = 0u;
-    memcpy(&stored, ram + 0x78u, sizeof(stored));
-    assert(stored == 0x1234u);
-}
-
-static void test_iop_2mb_kseg_boundary_alias(void) {
-    uint8_t ram[IOP_RAM_DEFAULT_SIZE] = {0};
-    IOPCPU cpu;
-    const uint32_t program[] = {
-        0x3C088020u, /* lui t0,0x8020: KSEG0 address at the 2 MiB boundary */
+        0x3C088020u, /* lui t0,0x8020: KSEG0 -> physical 0x00200000 */
         0x240955AAu, /* addiu t1,zero,0x55aa */
-        0xAD090000u, /* sw t1,0(t0): should mirror to physical RAM offset 0 */
-        0x8C0A0000u, /* lw t2,0(zero): read the same physical word */
-        0xAC0A0100u  /* sw t2,0x0100(zero) */
+        0xAD090000u  /* sw t1,0(t0): outside installed 2 MiB IOP RAM */
     };
     memcpy(ram + 0x1A00u, program, sizeof(program));
     iop_cpu_init(&cpu, ram, sizeof(ram), NULL, 0u, NULL);
     iop_cpu_set_pc(&cpu, 0x1A00u);
     IOPRunResult run = iop_cpu_run(&cpu, sizeof(program) / sizeof(program[0]));
-    assert(run.result == IOP_STEP_OK);
+    assert(run.result == IOP_STEP_EXCEPTION);
     assert(run.executed == sizeof(program) / sizeof(program[0]));
-    assert(cpu.last_exception == 0u);
+    assert(cpu.last_exception == 7u); /* DBE: unmapped physical store */
+    assert(cpu.last_bad_vaddr == 0x80200000u);
     uint32_t value = 0u;
     memcpy(&value, ram, sizeof(value));
-    assert(value == 0x55AAu);
-    memcpy(&value, ram + 0x100u, sizeof(value));
-    assert(value == 0x55AAu);
+    assert(value == 0u); /* Must not alias the out-of-range store to RAM[0]. */
 }
 
 static void test_bios_reset_vector_alias(void) {
@@ -458,8 +434,7 @@ int main(void) {
     test_arithmetic_memory_and_delay_slots();
     test_unmodeled_iop_mmio_shadow();
     test_iop_kseg2_cache_control_shadow();
-    test_iop_ram_mirror_window();
-    test_iop_2mb_kseg_boundary_alias();
+    test_iop_ram_end_is_unmapped();
     test_bios_reset_vector_alias();
     test_exception_in_delay_slot();
     test_signed_overflow_exception();
