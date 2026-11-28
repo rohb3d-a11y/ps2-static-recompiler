@@ -230,6 +230,30 @@ static void test_iop_ram_mirror_window(void) {
     assert(stored == 0x1234u);
 }
 
+static void test_iop_2mb_kseg_boundary_alias(void) {
+    uint8_t ram[IOP_RAM_DEFAULT_SIZE] = {0};
+    IOPCPU cpu;
+    const uint32_t program[] = {
+        0x3C088020u, /* lui t0,0x8020: KSEG0 address at the 2 MiB boundary */
+        0x240955AAu, /* addiu t1,zero,0x55aa */
+        0xAD090000u, /* sw t1,0(t0): should mirror to physical RAM offset 0 */
+        0x8C0A0000u, /* lw t2,0(zero): read the same physical word */
+        0xAC0A0100u  /* sw t2,0x0100(zero) */
+    };
+    memcpy(ram + 0x1A00u, program, sizeof(program));
+    iop_cpu_init(&cpu, ram, sizeof(ram), NULL, 0u, NULL);
+    iop_cpu_set_pc(&cpu, 0x1A00u);
+    IOPRunResult run = iop_cpu_run(&cpu, sizeof(program) / sizeof(program[0]));
+    assert(run.result == IOP_STEP_OK);
+    assert(run.executed == sizeof(program) / sizeof(program[0]));
+    assert(cpu.last_exception == 0u);
+    uint32_t value = 0u;
+    memcpy(&value, ram, sizeof(value));
+    assert(value == 0x55AAu);
+    memcpy(&value, ram + 0x100u, sizeof(value));
+    assert(value == 0x55AAu);
+}
+
 static void test_bios_reset_vector_alias(void) {
     uint8_t ram[IOP_RAM_DEFAULT_SIZE] = {0};
     uint8_t bios[4] = {0};
@@ -403,6 +427,7 @@ int main(void) {
     test_unmodeled_iop_mmio_shadow();
     test_iop_kseg2_cache_control_shadow();
     test_iop_ram_mirror_window();
+    test_iop_2mb_kseg_boundary_alias();
     test_bios_reset_vector_alias();
     test_exception_in_delay_slot();
     test_signed_overflow_exception();
