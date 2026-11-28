@@ -406,6 +406,7 @@ run([iop_cpu_test], env={**os.environ,
 
 # Raw IOPBOOT ROM decoder: verify R3000A decoding and BIOS module-address mapping.
 run([sys.executable, ROOT / "tests/test_iopboot_disasm.py"])
+run([sys.executable, ROOT / "tests/test_iopbtconf_compare.py"])
 
 # IOP ELF/IRX loader regression: relocations, module imports/exports and ROM module alignment.
 iop_elf_test = BUILD / "iop_elf_test"
