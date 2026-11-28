@@ -209,6 +209,31 @@ static void test_iop_kseg1_internal_irq_register(void) {
     assert(value == 0x10u);
 }
 
+static void test_iop_instruction_vs_data_bus_errors(void) {
+    uint8_t ram[IOP_RAM_DEFAULT_SIZE] = {0};
+    IOPCPU cpu;
+    const uint32_t load_program[] = {
+        0x3C088020u, /* lui t0,0x8020: physical 0x00200000, outside 2 MiB RAM */
+        0x8D090000u  /* lw t1,0(t0): data bus error */
+    };
+    memcpy(ram + 0x1B00u, load_program, sizeof(load_program));
+    iop_cpu_init(&cpu, ram, sizeof(ram), NULL, 0u, NULL);
+    iop_cpu_set_pc(&cpu, 0x1B00u);
+    IOPRunResult load_run = iop_cpu_run(&cpu, 2u);
+    assert(load_run.result == IOP_STEP_EXCEPTION);
+    assert(load_run.executed == 1u);
+    assert(cpu.last_exception == 7u); /* DBE for a failed data load */
+    assert(cpu.last_bad_vaddr == 0x80200000u);
+
+    iop_cpu_init(&cpu, ram, sizeof(ram), NULL, 0u, NULL);
+    iop_cpu_set_pc(&cpu, 0x80200000u);
+    IOPRunResult fetch_run = iop_cpu_run(&cpu, 1u);
+    assert(fetch_run.result == IOP_STEP_EXCEPTION);
+    assert(fetch_run.executed == 0u);
+    assert(cpu.last_exception == 6u); /* IBE for a failed instruction fetch */
+    assert(cpu.last_bad_vaddr == 0x80200000u);
+}
+
 static void test_iop_ram_end_is_unmapped(void) {
     uint8_t ram[IOP_RAM_DEFAULT_SIZE] = {0};
     IOPCPU cpu;
@@ -434,6 +459,7 @@ int main(void) {
     test_arithmetic_memory_and_delay_slots();
     test_unmodeled_iop_mmio_shadow();
     test_iop_kseg2_cache_control_shadow();
+    test_iop_instruction_vs_data_bus_errors();
     test_iop_ram_end_is_unmapped();
     test_bios_reset_vector_alias();
     test_exception_in_delay_slot();
