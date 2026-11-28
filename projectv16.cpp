@@ -3536,7 +3536,8 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
                 op == 0x2Au || op == 0x2Eu) {
                 const unsigned rs = (ins >> 21) & 31u;
                 const unsigned rt = (ins >> 16) & 31u;
-                const u32 ea = pre_regs[rs] + (u32)(int32_t)(int16_t)(ins & 0xFFFFu);
+                const u32 signed_imm = (ins & 0x8000u) ? (ins | 0xFFFF0000u) : (ins & 0xFFFFu);
+                const u32 ea = pre_regs[rs] + signed_imm;
                 const u32 physical = ea & 0x1FFFFFFFu;
                 const u32 ram_offset = physical < 0x00800000u
                     ? physical & (SIF_IOP_RAM_SIZE - 1u) : 0xFFFFFFFFu;
