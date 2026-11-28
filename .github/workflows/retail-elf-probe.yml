@@ -121,6 +121,15 @@ jobs:
           echo "IOP BIOS probe exit: ${probe_status}"
           exit 0
 
+      - name: Upload early IOP BIOS probe trace
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iop-bios-probe-${{ github.run_id }}
+          path: iop-bios-trace.log
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Build translator
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic \
