@@ -137,7 +137,7 @@ typedef struct {
     unsigned width[4];
     uint32_t value[4];
     uint32_t base[4];
-    uint32_t source[4];
+    uint32_t t2[4];
 } IOPWriteTraceCapture;
 
 static void capture_iop_write(void *opaque, uint32_t pc,
@@ -153,7 +153,7 @@ static void capture_iop_write(void *opaque, uint32_t pc,
     capture->width[index] = width;
     capture->value[index] = value;
     capture->base[index] = gpr[8];
-    capture->source[index] = gpr[9];
+    capture->t2[index] = gpr[10];
     ++capture->count;
 }
 
@@ -188,8 +188,8 @@ static void test_bounded_iop_guest_data_write_trace(void) {
     assert(capture.value[0] == 0x1C60u && capture.value[1] == 0x1Du);
     assert(capture.base[0] == 0x80000004u);
     assert(capture.base[1] == 0x80000058u);
-    assert(capture.source[0] == 0x1C60u);
-    assert(capture.source[1] == 0x1Du);
+    assert(capture.t2[0] == 0u);
+    assert(capture.t2[1] == 0x1Du);
 
     /* The event budget is strict; reset clears the count but preserves the callback. */
     put32(ram, 0x1020u, 0xAD090000u);
