@@ -78,7 +78,7 @@ class IopBootConfigComparisonTests(unittest.TestCase):
             compare_runtime_payload(b"1234", bytes(16), 14)
 
     def test_raw_hex_dump_preserves_every_byte_and_ascii_view(self) -> None:
-        rendered = format_raw_payload(b"AB\\r\\n\\x00Z")
+        rendered = format_raw_payload(b"AB\r\n\x00Z")
         self.assertIn("0000: 41 42 0D 0A 00 5A", rendered)
         self.assertIn("|AB...Z|", rendered)
 
