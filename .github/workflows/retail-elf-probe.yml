@@ -57,7 +57,7 @@ jobs:
 
       - name: Download optional private PS2 BIOS from Dropbox
         env:
-          BIOS_URL: ${{ secrets.PS2_BIOS_URL }}
+          BIOS_URL: ${{ secrets.VICE_CITY_BIOS_URL }}
         run: |
           set -euo pipefail
           if [ -n "${BIOS_URL:-}" ]; then
@@ -66,7 +66,7 @@ jobs:
             test -s ps2_bios.bin
             ls -lh ps2_bios.bin
           else
-            echo "PS2_BIOS_URL not configured; BIOS validation skipped."
+            echo "VICE_CITY_BIOS_URL not configured; BIOS validation skipped."
           fi
 
       - name: Validate retail ELF and optional BIOS
@@ -99,7 +99,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ ! -f ps2_bios.bin ]; then
-            echo "No PS2_BIOS_URL secret: skipping IOP BIOS execution probe."
+            echo "No VICE_CITY_BIOS_URL secret: skipping IOP BIOS execution probe."
             exit 0
           fi
           cc -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror \
