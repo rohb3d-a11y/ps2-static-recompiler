@@ -19,6 +19,7 @@ on:
       - tests/find_address_leaf_harness.c
       - .github/workflows/retail-elf-probe.yml
 
+# Keep this probe attached to EE/IOP runtime, SIF, and retail bootstrap changes.
 permissions:
   contents: write
 
