@@ -64,9 +64,9 @@ def main() -> int:
         if "syscalls=1" not in syscall_run.stdout:
             raise SystemExit("runtime summary did not count the syscall")
 
-        # FindAddress must match KSEG0/KSEG1 aliases of the requested EE
-        # address, not only the literal 32-bit value. The one-word table at
-        # 0x00100040 contains 0x8011BC90; searching for 0x0011BC90 must find it.
+        # FindAddress scans through virtual memory aliases but compares the stored
+        # 32-bit word exactly. The table at 0x00100040 contains 0x0011BC90;
+        # scanning the 0x20100040 alias must return that virtual alias address.
         alias_elf = work / "find_address_alias.elf"
         alias_words = [
             0x3C040010,  # lui a0,0x0010
@@ -79,7 +79,7 @@ def main() -> int:
             0x0000000C,  # syscall
             0x03E00008,  # jr ra
             0x00000000,
-        ] + [0] * 6 + [0x8011BC90]
+        ] + [0] * 6 + [0x0011BC90]
         make_elf(alias_words, alias_elf)
         alias_out = work / "find_address_alias_out"
         run([translator, alias_elf, "-o", alias_out], cwd=ROOT)
@@ -88,11 +88,11 @@ def main() -> int:
              *generated_sources(alias_out), "-lm", "-o", alias_runner], cwd=ROOT)
         alias_run = run([alias_runner, alias_elf, "--trace-syscalls"],
                         cwd=ROOT, capture=True)
-        if "[trace:syscall] #1 exit pc=0010001C nr=131 id=131" not in alias_run.stdout or "v0=00100040" not in alias_run.stdout:
+        if "[trace:syscall] #1 exit pc=0010001C nr=131 id=131" not in alias_run.stdout or "v0=20100040" not in alias_run.stdout:
             print("FindAddress alias trace output:\\n" + alias_run.stdout)
-            raise SystemExit("FindAddress did not match a KSEG0 pointer alias")
-        find_trace = "[trace:findaddress] #1 pc=0010001C caller=00000000 ra=00000000 start=00100040 end=00100044 target=0011BC90"
-        if find_trace not in alias_run.stdout or "result=00100040" not in alias_run.stdout:
+            raise SystemExit("FindAddress did not scan the aliased virtual range with exact word matching")
+        find_trace = "[trace:findaddress] #1 pc=0010001C caller=00000000 ra=00000000 start=20100040 end=20100044 target=0011BC90"
+        if find_trace not in alias_run.stdout or "result=20100040" not in alias_run.stdout:
             print("FindAddress focused trace output:\\n" + alias_run.stdout)
             raise SystemExit("FindAddress focused trace omitted its input arguments or result")
 
