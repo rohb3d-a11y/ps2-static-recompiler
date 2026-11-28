@@ -105,6 +105,14 @@ The runtime harness was reordered to exercise both cases: SIF1 waits while globa
 
 These changes are committed, but no compile/test result is claimed until a workflow run or local test output is available.
 
+## CI failure isolation: runtime test adapter bypassed the IOP MMIO callback
+
+The first runtime-tracing CI run reached the SIF0 payload assertion and exited with code 8. The later review showed that this was a harness integration defect: tests/sif_dma_runtime_harness.c uses ps2_runtime_iop_dma_test_write(), which called iop_dma_write_register() directly. That test-only adapter bypassed ps2_iop_bus_write(), where the production path now re-services EE SIF DMA after IOP DMA writes. Thus the test did not exercise the actual wakeup path it was intended to cover.
+
+The test adapter now performs the same post-write EE SIF service step as the real IOP MMIO bus path. This correction is separate from DMACEN: iop_dma_init() already initializes DMACEN to 1, so missing DMACEN was not the cause of the earlier failure. The latest workflow run must confirm whether the corrected harness passes.
+
+An additional EE DMA fault-path test now verifies that an invalid EE source address clears CHCR.STR, sets D_STAT.BUSERR (bit 15), and that the BUSERR flag is write-one-to-clear.
+
 ## Exact evidence required for the next fix
 
 Use the next successful retail workflow artifact to capture:
