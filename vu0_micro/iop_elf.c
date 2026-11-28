@@ -207,12 +207,40 @@ static IOPElfResult apply_relocations(const uint8_t *file, size_t file_size,
             ElfRelocation relocation = {get32(r), get32(r + 4)};
             uint32_t symbol_index = relocation.info >> 8;
             uint32_t type = relocation.info & 0xFFu;
-            uint32_t place = section_addresses[relsec->info] + relocation.offset;
-            if ((uint64_t)relocation.offset + 4u > target->size ||
-                !ram_span(ram_size, place, 4u)) {
-                fprintf(stderr, "[iop:elf-bounds] relocation ri=%u target=%u offset=%08X target-size=%08X place=%08X ram=%zu\\n",
-                        ri, relsec->info, relocation.offset, target->size, place, ram_size);
+            /*
+             * Sony IRX files may retain the target section's original VMA
+             * in r_offset.  In that case r_offset is not a section-relative
+             * offset: translate it through sh_addr before applying the
+             * relocation to the section's newly allocated IOP address.
+             *
+             * Prefer the standard ET_REL interpretation.  Only use the
+             * original-VMA form when the raw value cannot fit in the target
+             * section but the translated value can.
+             */
+            uint32_t target_offset = relocation.offset;
+            int used_section_vma = 0;
+            if ((uint64_t)target_offset + 4u > target->size &&
+                relocation.offset >= target->address &&
+                (uint64_t)relocation.offset + 4u <=
+                    (uint64_t)target->address + target->size) {
+                target_offset = relocation.offset - target->address;
+                used_section_vma = 1;
+            }
+            uint64_t place64 = (uint64_t)section_addresses[relsec->info] + target_offset;
+            if ((uint64_t)target_offset + 4u > target->size ||
+                place64 > UINT32_MAX ||
+                !ram_span(ram_size, (uint32_t)place64, 4u)) {
+                fprintf(stderr, "[iop:elf-bounds] relocation ri=%u target=%u raw-offset=%08X target-vaddr=%08X normalized=%08X target-size=%08X target-base=%08X place=%08llX ram=%zu\\n",
+                        ri, relsec->info, relocation.offset, target->address,
+                        target_offset, target->size, section_addresses[relsec->info],
+                        (unsigned long long)place64, ram_size);
                 return IOP_ELF_ERR_BOUNDS;
+            }
+            uint32_t place = (uint32_t)place64;
+            if (used_section_vma) {
+                fprintf(stderr, "[iop:elf-reloc] normalized IRX section-VMA offset ri=%u target=%u raw=%08X sh_addr=%08X section-offset=%08X place=%08X\\n",
+                        ri, relsec->info, relocation.offset, target->address,
+                        target_offset, place);
             }
             uint8_t *word_ptr = ram + ram_offset(place);
             uint32_t instruction = get32(word_ptr);
