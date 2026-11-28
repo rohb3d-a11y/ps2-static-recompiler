@@ -49,6 +49,13 @@ int main(void) {
         fputs("EE->IOP SIF1 payload mismatch\n", stderr);
         return 4;
     }
+    /* D_STAT records channel 6 completion independently of CHCR. */
+    if (((uint32_t)hw_read(0x1000E010u, 4) & (1u << 6)) == 0u) {
+        fputs("EE SIF1 completion flag missing from D_STAT\n", stderr);
+        return 11;
+    }
+    hw_write(0x1000E010u, 1u << 6, 4);
+    if ((uint32_t)hw_read(0x1000E010u, 4) & (1u << 6)) return 12;
     if (!iop_read(d10 + 0x08u, &reg) || (reg & (1u << 24))) return 5;
     if (hw_read(ee_sif1, 4) & 0x100u) return 6;
 
@@ -64,6 +71,13 @@ int main(void) {
         fputs("IOP->EE SIF0 payload mismatch\n", stderr);
         return 8;
     }
+    /* D_STAT records channel 5 completion and acknowledges it independently. */
+    if (((uint32_t)hw_read(0x1000E010u, 4) & (1u << 5)) == 0u) {
+        fputs("EE SIF0 completion flag missing from D_STAT\n", stderr);
+        return 13;
+    }
+    hw_write(0x1000E010u, 1u << 5, 4);
+    if ((uint32_t)hw_read(0x1000E010u, 4) & (1u << 5)) return 14;
     if (!iop_read(d9 + 0x08u, &reg) || (reg & (1u << 24))) return 9;
     if (hw_read(ee_sif0, 4) & 0x100u) return 10;
 
