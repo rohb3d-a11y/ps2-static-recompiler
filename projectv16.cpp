@@ -3339,8 +3339,9 @@ static void ps2_iop_config_write_trace(void* opaque, u32 pc,
     const int low_memory = physical_address < 0x80u;
     const int loadcore_wait_code = physical_address >= 0x500u && physical_address < 0x600u;
     const int module_manager = physical_address >= 0x1C60u && physical_address < 0x1CE0u;
+    const int config_buffer = physical_address >= 0x20000u && physical_address < 0x20100u;
     if (!g_iop_trace || !gpr || emitted >= 512u ||
-        (!low_memory && !loadcore_wait_code && !module_manager)) return;
+        (!low_memory && !loadcore_wait_code && !module_manager && !config_buffer)) return;
     ++emitted;
     fprintf(stderr,
         "[iop:config-write] n=%u pc=%08X va=%08X phys=%08X width=%u value=%08X",
@@ -3751,7 +3752,7 @@ int ps2_iop_boot(const char* bios_path) {
     iop_cpu_init(&g_iop_cpu, g_sif.iop_ram, sizeof(g_sif.iop_ram),
                  g_iop_bios, g_iop_bios_size, &bus);
     iop_cpu_set_memory_write_trace(&g_iop_cpu, ps2_iop_config_write_trace,
-                                   NULL, 0u, 0x2000u, 8192u);
+                                   NULL, 0u, 0x21000u, 8192u);
     IOPDmaBus dma_bus;
     dma_bus.opaque = NULL;
     dma_bus.read_memory = ps2_iop_dma_read_memory;
