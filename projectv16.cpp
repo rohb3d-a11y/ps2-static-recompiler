@@ -3537,7 +3537,7 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
                     ++g_iop_exc_repeated;
                 } else {
                     if (g_iop_exc_repeated != 0u && !interleaved && should_trace) {
-                        fprintf(stderr, "[iop:exception-repeat] phase=%s code=%u pc=%08X instr=%08X badvaddr=%08X repeats=%llu\\n",
+                        fprintf(stderr, "[iop:exception-repeat] phase=%s code=%u pc=%08X instr=%08X badvaddr=%08X repeats=%llu\n",
                             phase ? phase : "run", g_iop_exc_last_code, g_iop_exc_last_pc,
                             g_iop_exc_last_instruction, g_iop_exc_last_bad, (unsigned long long)g_iop_exc_repeated);
                     }
@@ -3555,33 +3555,36 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
                         const unsigned op = instruction >> 26;
                         const unsigned rs = (instruction >> 21) & 31u;
                         const unsigned rt = (instruction >> 16) & 31u;
+                        const unsigned imm = instruction & 0xFFFFu;
+                        const u32 effective = g_iop_cpu.r[rs] +
+                            (u32)(int32_t)(int16_t)imm;
                         fprintf(stderr,
-                            "[iop:exception] phase=%s code=%u pc=%08X instr=%08X op=%02X rs=%u rt=%u base=%08X rtval=%08X epc=%08X cause=%08X status=%08X badvaddr=%08X vector=%08X delay=%u\\n",
-                            phase ? phase : "run", code, pc, instruction, op, rs, rt,
-                            g_iop_cpu.r[rs], g_iop_cpu.r[rt], g_iop_cpu.cp0[14],
+                            "[iop:exception] phase=%s code=%u pc=%08X instr=%08X op=%02X rs=%u rt=%u imm=%04X base=%08X ea=%08X rtval=%08X epc=%08X cause=%08X status=%08X badvaddr=%08X vector=%08X delay=%u\n",
+                            phase ? phase : "run", code, pc, instruction, op, rs, rt, imm,
+                            g_iop_cpu.r[rs], effective, g_iop_cpu.r[rt], g_iop_cpu.cp0[14],
                             cause, status_reg, bad, g_iop_cpu.pc,
                             (cause >> 31) & 1u);
                         ++g_iop_exc_unique_emitted;
                         g_iop_exc_last_emitted = 1;
                     } else if (!g_iop_exc_suppression_reported) {
-                        fprintf(stderr, "[iop:exception] further unique exception signatures suppressed (counting continues)\\n");
+                        fprintf(stderr, "[iop:exception] further unique exception signatures suppressed (counting continues)\n");
                         g_iop_exc_suppression_reported = 1;
                     }
                 }
             }
             if (exceptions >= 128u) {
-                fprintf(stderr, "[iop] stopping after %u exceptions phase=%s pc=%08X\\n",
+                fprintf(stderr, "[iop] stopping after %u exceptions phase=%s pc=%08X\n",
                     exceptions, phase ? phase : "run", g_iop_cpu.pc);
                 break;
             }
             continue;
         }
-        fprintf(stderr, "[iop] step failure result=%u phase=%s pc=%08X instr=%08X\\n",
+        fprintf(stderr, "[iop] step failure result=%u phase=%s pc=%08X instr=%08X\n",
             (unsigned)result, phase ? phase : "run", pc, g_iop_cpu.last_instruction);
         break;
     }
     if (!interleaved && g_iop_exc_repeated != 0u) {
-        fprintf(stderr, "[iop:exception-repeat] phase=%s code=%u pc=%08X instr=%08X badvaddr=%08X repeats=%llu\\n",
+        fprintf(stderr, "[iop:exception-repeat] phase=%s code=%u pc=%08X instr=%08X badvaddr=%08X repeats=%llu\n",
             phase ? phase : "run", g_iop_exc_last_code, g_iop_exc_last_pc,
             g_iop_exc_last_instruction, g_iop_exc_last_bad,
             (unsigned long long)g_iop_exc_repeated);
@@ -3592,10 +3595,10 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
         ps2_ee_sif_dma_service();
     }
     if (!interleaved) {
-        fprintf(stderr, "[iop] phase=%s executed=%llu exceptions=%u pc=%08X next=%08X cycles=%u\\n",
+        fprintf(stderr, "[iop] phase=%s executed=%llu exceptions=%u pc=%08X next=%08X cycles=%u\n",
             phase ? phase : "run", (unsigned long long)executed, exceptions,
             g_iop_cpu.pc, g_iop_cpu.next_pc, g_iop_cpu.cycles);
-        fprintf(stderr, "[iop:sif] phase=%s CTRL=%08X EE-CTRL=%08X SMFLAG=%08X MSFLAG=%08X raw-sm=%08X raw-ms=%08X\\n",
+        fprintf(stderr, "[iop:sif] phase=%s CTRL=%08X EE-CTRL=%08X SMFLAG=%08X MSFLAG=%08X raw-sm=%08X raw-ms=%08X\n",
             phase ? phase : "run",
             sif_read_iop_reg(&g_sif, SIF_IOP_REG_BASE + SIF_REG_CTRL),
             sif_read_ee_reg(&g_sif, SIF_EE_REG_BASE + SIF_REG_CTRL),
