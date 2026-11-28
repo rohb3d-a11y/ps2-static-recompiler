@@ -3651,8 +3651,8 @@ static int ps2_iop_stage_boot_config(void) {
         for (u32 i = 0u; i < size; ++i) {
             if (g_sif.iop_ram[config_address + i] == 0u && first_nul == UINT32_MAX)
                 first_nul = i;
-            if (g_sif.iop_ram[config_address + i] == '\\r') ++cr_count;
-            if (g_sif.iop_ram[config_address + i] == '\\n') ++lf_count;
+            if (g_sif.iop_ram[config_address + i] == '\r') ++cr_count;
+            if (g_sif.iop_ram[config_address + i] == '\n') ++lf_count;
         }
         fprintf(stderr,
             "[iop:boot-config-copy] rom=%08X size=%08X dest=%08X end=%08X "
