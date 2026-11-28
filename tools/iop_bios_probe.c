@@ -90,6 +90,13 @@ int main(int argc, char **argv) {
         IOPStepResult step = iop_cpu_step(&cpu);
         if (step == IOP_STEP_OK) {
             ++executed;
+            if (executed <= 256u)
+                fprintf(stderr,
+                    "[iop-probe:step] n=%" PRIu64 " pc=%08X instr=%08X next=%08X "
+                    "v0=%08X a0=%08X a1=%08X sp=%08X ra=%08X status=%08X cause=%08X\n",
+                    executed, pc, cpu.last_instruction, cpu.next_pc,
+                    cpu.r[2], cpu.r[4], cpu.r[5], cpu.r[29], cpu.r[31],
+                    cpu.cp0[12], cpu.cp0[13]);
             if ((executed % 1000000u) == 0u)
                 fprintf(stderr, "[iop-probe] progress steps=%" PRIu64 " pc=%08X\n",
                         executed, cpu.pc);
@@ -118,9 +125,15 @@ int main(int argc, char **argv) {
         break;
     }
 
+    uint32_t low04 = 0u, low58 = 0u, low1CC0 = 0u;
+    memcpy(&low04, sif->iop_ram + 0x04u, sizeof(low04));
+    memcpy(&low58, sif->iop_ram + 0x58u, sizeof(low58));
+    memcpy(&low1CC0, sif->iop_ram + 0x1CC0u, sizeof(low1CC0));
     fprintf(stderr,
         "[iop-probe] finished steps=%" PRIu64 " exceptions=%u pc=%08X next=%08X cycles=%u result=%d\n",
         executed, exceptions, cpu.pc, cpu.next_pc, cpu.cycles, exit_code);
+    fprintf(stderr, "[iop-probe:lowmem] RAM04=%08X RAM58=%08X RAM1CC0=%08X\n",
+            low04, low58, low1CC0);
     free(sif);
     free(bios);
     return exit_code;
