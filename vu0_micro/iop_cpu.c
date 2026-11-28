@@ -35,11 +35,15 @@ static int iop_physical(const IOPCPU *cpu, uint32_t address, uint32_t *physical)
     if (address >= 0x80000000u && address < 0xC0000000u)
         address &= 0x1FFFFFFFu;
 
-    /* The IOP CPU sees its installed RAM at physical 0x00000000 only.
-       The separate 0x1C000000 EE-side IOP window is decoded by the EE bus,
-       and must not be mistaken for an IOP CPU RAM mirror. */
-    if ((uint64_t)address < cpu->ram_size) {
-        *physical = address;
+    /* Retail IOP RAM is mirrored through the first 8 MiB physical
+       aperture. A 2 MiB device therefore repeats at 0x00000000,
+       0x00200000, 0x00400000 and 0x00600000. Normalize these RAM
+       mirrors before device decoding; 0x00800000 remains unmapped.
+       The separate 0x1C000000 EE-side IOP window is handled by the SIF bus. */
+    if (cpu->ram && cpu->ram_size != 0u &&
+        (cpu->ram_size & (cpu->ram_size - 1u)) == 0u &&
+        address < 0x00800000u) {
+        *physical = address & (uint32_t)(cpu->ram_size - 1u);
         return 1;
     }
     if (address < 0x20000000u) {
