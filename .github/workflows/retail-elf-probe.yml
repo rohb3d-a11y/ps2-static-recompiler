@@ -79,6 +79,7 @@ jobs:
         continue-on-error: true
         env:
           PS2_EE_LOOP_BUDGET: 5000000
+          PS2_EE_INSTRUCTION_BUDGET: 10000000
         run: |
           set -o pipefail
           run_args=(SLUS_205.52 -o vice_city_out --build --run \
@@ -116,7 +117,7 @@ jobs:
             echo "Retail execution failed or exceeded its wall-clock time budget."
             exit 1
           fi
-          if [ -f retail-elf-trace.log ] && grep -Eq '\\[ps2\\] EE (loop budget exhausted|call-depth limit reached)' retail-elf-trace.log; then
+          if [ -f retail-elf-trace.log ] && grep -Eq '\\[ps2\\] EE (loop budget exhausted|instruction budget exhausted|call-depth limit reached)' retail-elf-trace.log; then
             echo "Retail execution hit an EE safety budget; this is a diagnostic stop, not a successful game boot."
             exit 1
           fi

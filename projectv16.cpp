@@ -941,6 +941,7 @@ static std::string gen_function(
             out.push_back("/* branch in delay slot not supported at " + hex32(item.pc + 4u) + " */");
             return;
         }
+        out.push_back("if (g_ee_instruction_budget && !ps2_runtime_instruction_tick(c, " + hex32(item.pc + 4u) + "u)) return;");
         out.push_back("c->pc = " + hex32(item.pc + 4u) + "u; ps2_runtime_set_pc(" + hex32(item.pc + 4u) + "u);");
         emit_or_unimpl(item.dsw, item.pc + 4u, out);
     };
@@ -1022,6 +1023,7 @@ static std::string gen_function(
             std::snprintf(lbl, sizeof(lbl), "L_%08X:;", it.pc);
             oss << lbl << "\n";
         }
+        oss << "    if (g_ee_instruction_budget && !ps2_runtime_instruction_tick(c, " << hex32(it.pc) << "u)) return;\n";
         if (loop_labels.count(it.pc))
             oss << "    if (!ps2_runtime_loop_tick(c, " << hex32(it.pc) << "u)) return;\n";
         oss << "    c->pc = " << hex32(it.pc) << "u; ps2_runtime_set_pc(" << hex32(it.pc) << "u);\n";
@@ -1109,6 +1111,7 @@ static std::string gen_function(
             std::snprintf(slot_label, sizeof(slot_label), "L_%08X:;", slot_pc);
             std::snprintf(next_label, sizeof(next_label), "L_%08X;", next_pc);
             oss << slot_label << "\n";
+            oss << "    if (g_ee_instruction_budget && !ps2_runtime_instruction_tick(c, " << hex32(slot_pc) << "u)) return;\n";
             if (loop_labels.count(slot_pc))
                 oss << "    if (!ps2_runtime_loop_tick(c, " << hex32(slot_pc) << "u)) return;\n";
             oss << "    c->pc = " << hex32(slot_pc) << "u; ps2_runtime_set_pc(" << hex32(slot_pc) << "u);\n";
@@ -1652,6 +1655,8 @@ void ps2_syscall(Ctx* c);
 void ps2_break(Ctx* c, u32 word);
 void ps2_runtime_set_trace(int syscalls, int exceptions, int mmio);
 void ps2_runtime_set_pc(u32 pc);
+extern u64 g_ee_instruction_budget;
+int ps2_runtime_instruction_tick(Ctx* c, u32 pc);
 int ps2_runtime_loop_tick(Ctx* c, u32 pc);
 int ps2_runtime_call_enter(Ctx* c, u32 addr);
 void ps2_runtime_call_leave(void);
@@ -1760,6 +1765,8 @@ static u32 g_syscall_handlers[256];
 static int g_trace_syscalls = 0, g_trace_exceptions = 0, g_trace_mmio = 0;
 static u32 g_guest_pc = 0;
 static u64 g_ee_loop_count = 0, g_ee_loop_budget = 0;
+u64 g_ee_instruction_budget = 0;
+static u64 g_ee_instruction_count = 0;
 static u32 g_ps2_call_depth = 0;
 static u32 g_syscall_count = 0, g_exception_count = 0, g_mmio_trace_count = 0;
 static u32 g_findaddress_trace_count = 0;
@@ -1812,6 +1819,20 @@ int ps2_runtime_loop_tick(Ctx* c, u32 pc) {
         return 0;
     }
     ++g_ee_loop_count;
+    g_guest_pc = pc;
+    return 1;
+}
+int ps2_runtime_instruction_tick(Ctx* c, u32 pc) {
+    (void)c;
+    if (g_exit_requested) return 0;
+    if (g_ee_instruction_budget == 0u) return 1;
+    if (g_ee_instruction_count >= g_ee_instruction_budget) {
+        fprintf(stderr, "[ps2] EE instruction budget exhausted at pc=%08X instructions=%llu\\n",
+                pc, (unsigned long long)g_ee_instruction_count);
+        g_exit_requested = 1;
+        return 0;
+    }
+    ++g_ee_instruction_count;
     g_guest_pc = pc;
     return 1;
 }
@@ -3238,6 +3259,19 @@ int main(int argc, char** argv) {
         }
         g_ee_loop_budget = (u64)budget;
         fprintf(stderr, "[ps2] EE loop budget=%llu\\n", budget);
+    }
+    const char* instruction_budget_env = getenv("PS2_EE_INSTRUCTION_BUDGET");
+    if (instruction_budget_env && *instruction_budget_env) {
+        char* budget_end = NULL;
+        errno = 0;
+        unsigned long long budget = strtoull(instruction_budget_env, &budget_end, 0);
+        if (errno || !budget_end || *budget_end || budget == 0u) {
+            fprintf(stderr, "invalid PS2_EE_INSTRUCTION_BUDGET\\n");
+            return 2;
+        }
+        g_ee_instruction_budget = (u64)budget;
+        g_ee_instruction_count = 0u;
+        fprintf(stderr, "[ps2] EE instruction budget=%llu\\n", budget);
     }
     ps2_runtime_set_trace(trace_syscalls, trace_exceptions, trace_mmio);
     sif_init(&g_sif);

@@ -160,6 +160,14 @@ def main() -> int:
             print("EE loop budget output:\\n" + loop_budget_run.stdout)
             raise SystemExit("EE backward-branch loop budget did not stop the guest loop")
 
+        instruction_budget_run = run(
+            [mmio_runner, mmio_elf, "--trace-mmio"], cwd=ROOT, capture=True,
+            env={**os.environ, "PS2_EE_INSTRUCTION_BUDGET": "3"},
+        )
+        if "[ps2] EE instruction budget exhausted at pc=0010000C instructions=3" not in instruction_budget_run.stdout:
+            print("EE instruction budget output:\\n" + instruction_budget_run.stdout)
+            raise SystemExit("EE instruction budget did not stop straight-line guest execution")
+
         # Direct calls to known functions are emitted as C calls. They must
         # share the same depth guard as indirect ps2_call dispatches.
         recursive_elf = work / "recursive_call.elf"
