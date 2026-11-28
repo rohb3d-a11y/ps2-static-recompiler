@@ -1749,6 +1749,12 @@ static int g_iop_trace = 0;
 static u32 g_iop_scheduler_accumulator = 0u;
 static u32 g_iop_sif_trace_reads = 0u, g_iop_sif_trace_writes = 0u;
 static int g_iop_scheduler_logged = 0;
+static u32 g_iop_exc_last_code = UINT32_MAX, g_iop_exc_last_pc = UINT32_MAX;
+static u32 g_iop_exc_last_instruction = UINT32_MAX, g_iop_exc_last_bad = UINT32_MAX;
+static u32 g_iop_exc_last_cause = UINT32_MAX, g_iop_exc_last_status = UINT32_MAX;
+static u64 g_iop_exc_repeated = 0u;
+static u32 g_iop_exc_unique_emitted = 0u;
+static int g_iop_exc_suppression_reported = 0;
 static IOPIrxRegistry g_iop_exports;
 static IOPElfImage g_iop_modules[IOP_IRX_MAX_MODULES];
 static u32 g_iop_module_count = 0u;
@@ -3504,12 +3510,6 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
                 /* Keep a stable exception signature across tiny interleaved
                    scheduler slices. Repeated BIOS vector faults are counted,
                    not printed once per IOP instruction. */
-                static u32 last_code = UINT32_MAX, last_pc = UINT32_MAX;
-                static u32 last_instruction = UINT32_MAX, last_bad = UINT32_MAX;
-                static u32 last_cause = UINT32_MAX, last_status = UINT32_MAX;
-                static u64 repeated = 0u;
-                static u32 unique_emitted = 0u;
-                static int suppression_reported = 0;
                 const u32 code = g_iop_cpu.last_exception;
                 const u32 instruction = g_iop_cpu.last_instruction;
                 const u32 bad = g_iop_cpu.last_bad_vaddr;
@@ -3562,6 +3562,13 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
         fprintf(stderr, "[iop] step failure result=%u phase=%s pc=%08X instr=%08X\\n",
             (unsigned)result, phase ? phase : "run", pc, g_iop_cpu.last_instruction);
         break;
+    }
+    if (!interleaved && g_iop_exc_repeated != 0u) {
+        fprintf(stderr, "[iop:exception-repeat] phase=%s code=%u pc=%08X instr=%08X badvaddr=%08X repeats=%llu\\n",
+            phase ? phase : "run", g_iop_exc_last_code, g_iop_exc_last_pc,
+            g_iop_exc_last_instruction, g_iop_exc_last_bad,
+            (unsigned long long)g_iop_exc_repeated);
+        g_iop_exc_repeated = 0u;
     }
     if (interleaved && (executed & 7u) != 0u) {
         iop_dma_service(&g_iop_dma);
