@@ -1767,14 +1767,14 @@ static int g_trace_syscalls = 0, g_trace_exceptions = 0, g_trace_mmio = 0;
 static u32 g_guest_pc = 0;
 static u64 g_ee_loop_count = 0, g_ee_loop_budget = 0;
 u64 g_ee_instruction_budget = 0;
-void ps2_ram_write_mark(void) {
-    if (++g_ps2_ram_write_generation == 0u) g_ps2_ram_write_generation = 1u;
-}
 static u64 g_ee_instruction_count = 0;
 static u32 g_ps2_call_depth = 0;
 static u32 g_syscall_count = 0, g_exception_count = 0, g_mmio_trace_count = 0;
 static u32 g_findaddress_trace_count = 0;
 static u64 g_ps2_ram_write_generation = 1u;
+void ps2_ram_write_mark(void) {
+    if (++g_ps2_ram_write_generation == 0u) g_ps2_ram_write_generation = 1u;
+}
 static u64 g_findaddress_cache_clock = 0u;
 static u64 g_findaddress_cache_builds = 0u, g_findaddress_cache_hits = 0u;
 #define PS2_TRACE_EVENT_LIMIT 512u
