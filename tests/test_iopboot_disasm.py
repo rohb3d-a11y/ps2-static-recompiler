@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pathlib
 import sys
+import struct
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -21,7 +22,9 @@ class IOPBootDisassemblerTests(unittest.TestCase):
 
     def test_romdir_extract(self) -> None:
         bios = bytearray(0x10000)
-        payload = bytes.fromhex("00000000 8E060000 8FC20058 1462000A")
+        payload = b"".join(struct.pack("<I", word) for word in (
+            0x00000000, 0x8E060000, 0x8FC20058, 0x1462000A
+        ))
 
         def entry(name: bytes, size: int) -> bytes:
             return name.ljust(10, b"\x00")[:10] + bytes(2) + size.to_bytes(4, "little")
