@@ -3683,6 +3683,30 @@ static void ps2_iop_dump_pc_state(const char* phase) {
         wait_count, wait_flag, g_iop_sif_trace_reads, g_iop_sif_trace_writes,
         g_iop_cpu.cp0[12], g_iop_cpu.cp0[13], g_iop_cpu.i_stat,
         g_iop_cpu.i_mask, g_iop_cpu.i_ctrl);
+    {
+        const IOPDmaChannel *d9 = &g_iop_dma.sif0;
+        const IOPDmaChannel *d10 = &g_iop_dma.sif1;
+        fprintf(stderr,
+            "[iop:dma-state] phase=%s "
+            "D9(madr=%08X bcr=%08X chcr=%08X tadr=%08X busy=%u error=%u rem=%u) "
+            "D10(madr=%08X bcr=%08X chcr=%08X tadr=%08X busy=%u error=%u rem=%u) "
+            "DPCR2=%08X DICR2=%08X DMACEN=%08X "
+            "EE-SIF0(active=%d chcr=%08X madr=%08X qwc=%08X tadr=%08X error=%d) "
+            "EE-SIF1(active=%d chcr=%08X madr=%08X qwc=%08X tadr=%08X error=%d) "
+            "FIFO(EE-to-IOP=%u IOP-to-EE=%u) transfers=%u dma-errors=%u\\n",
+            phase ? phase : "run",
+            d9->madr, d9->bcr, d9->chcr, d9->tadr, d9->busy, d9->error,
+            d9->remaining_words,
+            d10->madr, d10->bcr, d10->chcr, d10->tadr, d10->busy, d10->error,
+            d10->remaining_words,
+            g_iop_dma.dpcr2, g_iop_dma.dicr2, g_iop_dma.dmacen,
+            g_ee_sif0.active, g_ee_sif0.chcr, g_ee_sif0.madr,
+            g_ee_sif0.qwc, g_ee_sif0.tadr, g_ee_sif0.error,
+            g_ee_sif1.active, g_ee_sif1.chcr, g_ee_sif1.madr,
+            g_ee_sif1.qwc, g_ee_sif1.tadr, g_ee_sif1.error,
+            sif_fifo_available(&g_sif, 0), sif_fifo_available(&g_sif, 1),
+            g_iop_dma.transfer_count, g_iop_dma.error_count);
+    }
     for (u32 timer = 0u; timer < 6u; ++timer) {
         fprintf(stderr, "[iop:timer] t%u count=%08X mode=%08X target=%08X\n",
             timer, g_iop_cpu.timer_count[timer], g_iop_cpu.timer_mode[timer],
