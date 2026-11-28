@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   pull_request:
     branches:
-      - work/ps2-retail-input-validation
+      - main
     paths:
       - projectv16.cpp
       - vu0_micro/**
