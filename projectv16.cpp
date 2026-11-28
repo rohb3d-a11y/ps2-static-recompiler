@@ -2829,6 +2829,22 @@ void ps2_syscall(Ctx* c) {
         g_sif_getreg_last_index = a0;
         g_sif_getreg_last_value = (u32)result;
         if (a0 == SIF_LEGACY_REG_SMFLAG) ++g_sif_smflag_polls;
+        /* Capture the EE side of the early IOPBOOT handshake.  In particular,
+           the retail BIOS currently polls SMFLAG while IOPBOOT waits on the
+           low IOP-RAM handoff word at address 0x4. */
+        if (g_sif_getreg_calls <= 16u) {
+            u32 iop_word4 = 0u, iop_word58 = 0u;
+            memcpy(&iop_word4, g_sif.iop_ram + 0x04u, sizeof(iop_word4));
+            memcpy(&iop_word58, g_sif.iop_ram + 0x58u, sizeof(iop_word58));
+            fprintf(stderr,
+                "[ee:sif-getreg] n=%llu pc=%08X ra=%08X index=%08X value=%08X "
+                "SMFLAG=%08X MSFLAG=%08X IOP[4]=%08X IOP[58]=%08X\\n",
+                (unsigned long long)g_sif_getreg_calls, syscall_pc,
+                (u32)c->r[31].lo, a0, (u32)result,
+                sif_get_reg(&g_sif, SIF_LEGACY_REG_SMFLAG),
+                sif_get_reg(&g_sif, SIF_LEGACY_REG_MSFLAG),
+                iop_word4, iop_word58);
+        }
         break;
     case 131: { /* FindAddress: a0=start, a1=end, a2=word to find; return matching address or 0 */
         const u32 target = (u32)c->r[6].lo;
