@@ -3069,8 +3069,11 @@ static void ps2_ee_sif_dma_service(void) {
                 ps2_ram_write_mark((u32)(dst - ram_begin), bytes);
             else {
                 const uintptr_t iop_begin = (uintptr_t)g_sif.iop_ram;
+                const uintptr_t spr_begin = (uintptr_t)ps2_spr;
                 if (dst >= iop_begin && dst + bytes <= iop_begin + sizeof(g_sif.iop_ram))
                     ps2_iop_ram_write_mark();
+                else if (dst >= spr_begin && dst + bytes <= spr_begin + PS2_SPR_SIZE)
+                    ps2_spr_write_mark();
             }
             g_ee_sif0.madr += bytes;
             g_ee_sif0.qwc -= words;
