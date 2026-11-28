@@ -3528,8 +3528,10 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
         fprintf(stderr, "[iop] phase=%s executed=%llu exceptions=%u pc=%08X next=%08X cycles=%u\\n",
             phase ? phase : "run", (unsigned long long)executed, exceptions,
             g_iop_cpu.pc, g_iop_cpu.next_pc, g_iop_cpu.cycles);
-        fprintf(stderr, "[iop:sif] phase=%s SMFLAG=%08X MSFLAG=%08X raw-sm=%08X raw-ms=%08X\\n",
+        fprintf(stderr, "[iop:sif] phase=%s CTRL=%08X EE-CTRL=%08X SMFLAG=%08X MSFLAG=%08X raw-sm=%08X raw-ms=%08X\\n",
             phase ? phase : "run",
+            sif_read_iop_reg(&g_sif, SIF_IOP_REG_BASE + SIF_REG_CTRL),
+            sif_read_ee_reg(&g_sif, SIF_EE_REG_BASE + SIF_REG_CTRL),
             sif_get_reg(&g_sif, SIF_LEGACY_REG_SMFLAG),
             sif_get_reg(&g_sif, SIF_LEGACY_REG_MSFLAG),
             sif_read_iop_reg(&g_sif, SIF_IOP_REG_BASE + SIF_REG_SMFLAG),
