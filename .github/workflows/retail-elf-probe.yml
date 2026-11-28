@@ -122,6 +122,9 @@ jobs:
       - name: Run retail ELF with bounded traces (25 minute execution budget)
         id: retail_probe
         continue-on-error: true
+        env:
+          PS2_EE_LOOP_BUDGET: 10000000
+          PS2_EE_INSTRUCTION_BUDGET: 50000000
         run: |
           set -o pipefail
           run_args=()
