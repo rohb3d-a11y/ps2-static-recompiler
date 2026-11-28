@@ -24,6 +24,10 @@ typedef void (*IOPMemoryReadTrace)(void *opaque, uint32_t pc,
                                    uint32_t virtual_address,
                                    uint32_t physical_address, unsigned width,
                                    uint32_t value, const uint32_t *gpr);
+typedef void (*IOPMemoryWriteTrace)(void *opaque, uint32_t pc,
+                                    uint32_t virtual_address,
+                                    uint32_t physical_address, unsigned width,
+                                    uint32_t value, const uint32_t *gpr);
 
 typedef struct {
     void *opaque;
@@ -77,6 +81,12 @@ typedef struct {
     uint32_t memory_read_trace_end;
     uint32_t memory_read_trace_limit;
     uint32_t memory_read_trace_count;
+    IOPMemoryWriteTrace memory_write_trace;
+    void *memory_write_trace_opaque;
+    uint32_t memory_write_trace_start;
+    uint32_t memory_write_trace_end;
+    uint32_t memory_write_trace_limit;
+    uint32_t memory_write_trace_count;
 } IOPCPU;
 
 typedef struct {
@@ -97,6 +107,10 @@ void iop_cpu_set_memory_read_trace(IOPCPU *cpu,
                                     IOPMemoryReadTrace callback, void *opaque,
                                     uint32_t physical_start, uint32_t physical_end,
                                     uint32_t max_events);
+void iop_cpu_set_memory_write_trace(IOPCPU *cpu,
+                                     IOPMemoryWriteTrace callback, void *opaque,
+                                     uint32_t physical_start, uint32_t physical_end,
+                                     uint32_t max_events);
 IOPStepResult iop_cpu_step(IOPCPU *cpu);
 IOPRunResult iop_cpu_run(IOPCPU *cpu, uint64_t instruction_budget);
 
