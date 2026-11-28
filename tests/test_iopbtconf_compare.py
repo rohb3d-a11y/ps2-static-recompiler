@@ -63,8 +63,8 @@ class IopBootConfigComparisonTests(unittest.TestCase):
             b"STDIO\\nSIFMAN\\nIGREETING\\nSIFCMD\\nREBOOT\\nLOADFILE\\n"
             b"CDVDMAN\\nCDVDFSV\\nSIFINIT\\nFILEIO\\nSECRMAN\\nEESYNC\\n"
         )
-        self.assertEqual(len(payload), 234)
-        self.assertEqual(payload.count(b"\\n"), 30)
+        # Exact payload reconstructed from the SCPH-77001 ROMDIR dump.\n        self.assertEqual(len(payload), 234)
+        self.assertEqual(payload[-1:], b"\\n")\n        self.assertEqual(payload.count(b"\\n"), 30)
         self.assertNotIn(b"\\x00", payload)
         self.assertEqual(len(payload.splitlines()), 30)
         self.assertEqual(sum(line[:1].isupper() for line in payload.splitlines()), 29)
