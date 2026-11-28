@@ -2680,7 +2680,13 @@ void hw_write(u32 a, u64 v, int size) {
         if ((u64)off + (u32)size > PS2_SPR_SIZE) { ps2_runtime_error("scratchpad write out of range", a, (u32)size); return; }
         memcpy(ps2_spr + off, &v, (size_t)size); return;
     }
-    if (ps2_mem_span(a, (u32)size, &mem)) { memcpy(mem, &v, (size_t)size); return; }
+    if (ps2_mem_span(a, (u32)size, &mem)) {
+        memcpy(mem, &v, (size_t)size);
+        const uintptr_t dst = (uintptr_t)mem, ram_begin = (uintptr_t)ps2_ram;
+        if (dst >= ram_begin && dst + (uintptr_t)size <= ram_begin + PS2_RAM_SIZE)
+            ps2_ram_write_mark();
+        return;
+    }
     u32 p = PS2_PHYS(a);
     if (p >= EE_DMA_D5_CHCR && p <= EE_DMA_D5_TADR + 4u) {
         ps2_ee_sif_dma_write(p, v, size, EE_DMA_D5_CHCR);
@@ -2965,6 +2971,9 @@ static void ps2_ee_sif_dma_service(void) {
                 break;
             }
             if (sif_ee_receive(&g_sif, destination, bytes) != SIF_OK) break;
+            const uintptr_t dst = (uintptr_t)destination, ram_begin = (uintptr_t)ps2_ram;
+            if (dst >= ram_begin && dst + bytes <= ram_begin + PS2_RAM_SIZE)
+                ps2_ram_write_mark();
             g_ee_sif0.madr += bytes;
             g_ee_sif0.qwc -= words;
             iop_dma_service(&g_iop_dma);
