@@ -16,6 +16,7 @@ on:
       - "tests/run_tests.py"
       - "tests/test_runtime_tracing.py"
       - "tests/sif_dma_runtime_harness.c"
+      - "tools/iop_bios_probe.c"
       - "diagnostics/retail-iop-boot-handoff.md"
       - ".github/workflows/retail-elf-probe.yml"
   pull_request:
@@ -34,6 +35,7 @@ on:
       - "tests/test_iopbtconf_compare.py"
       - "tests/sif_dma_runtime_harness.c"
       - "tests/run_tests.py"
+      - "tools/iop_bios_probe.c"
       - "diagnostics/retail-iop-boot-handoff.md"
       - ".github/workflows/retail-elf-probe.yml"
 
