@@ -159,6 +159,17 @@ The RESET module's second-stage code resolves the ICFG bit-3 direction unambiguo
 
 Therefore the current IOP CPU's default ICFG shadow value of zero is intentional for PS2 mode: it selects IOPBOOT, not TBIN. Do not set bit 3 to one as a generic PS2-mode fix. The IOP BIOS probe now prints PRID, ICFG, bit 3, and the module name implied by this exact branch logic so this decision is visible in its trace.
 
+## ROM module search path from RESET
+
+The tail of RESET disassembly identifies the actual module-selection mechanism:
+
+- The ROM-resident scanner at RESET offset `0x2680` walks 16-byte records over the BIOS ROM range `[0xBFC00000, 0xBFC80000)`, validates the record magic/length/alignment, compares the record name against the requested string, and returns the module entry pointer.
+- The requested name `IOPBOOT` is stored at RESET offset `0x24B4` (ASCII `IOPBOOT`). The requested name `TBIN` is stored at offset `0x24C4`.
+- For the modeled PS2 IOP PRID `0x1F`, ICFG bit 3 clear takes the branch at RESET offset `0x2428` and passes the `IOPBOOT` string pointer to the scanner. ICFG bit 3 set takes the other branch and selects `TBIN`.
+- The current IOP MMIO shadow defaults ICFG to zero, so the intended PS2 boot path is `IOPBOOT`; no forced ICFG bit should be added. The probe now prints this computed selection explicitly.
+
+This establishes the next concrete check for the live probe: does execution reach the scanner at `0x2680`, does it return the entry corresponding to ROM offset `0x4A000`, and does the CPU jump to `0xBFC4A000`?
+
 ## Exact evidence required for the next fix
 
 Use the next successful retail workflow artifact to capture:
