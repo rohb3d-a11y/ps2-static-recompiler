@@ -222,7 +222,7 @@ static void test_iop_ram_end_is_unmapped(void) {
     iop_cpu_set_pc(&cpu, 0x1A00u);
     IOPRunResult run = iop_cpu_run(&cpu, sizeof(program) / sizeof(program[0]));
     assert(run.result == IOP_STEP_EXCEPTION);
-    assert(run.executed == sizeof(program) / sizeof(program[0]));
+    assert(run.executed == 2u); /* The third instruction faults before completing. */
     assert(cpu.last_exception == 7u); /* DBE: unmapped physical store */
     assert(cpu.last_bad_vaddr == 0x80200000u);
     uint32_t value = 0u;
