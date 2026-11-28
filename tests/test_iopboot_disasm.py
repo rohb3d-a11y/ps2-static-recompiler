@@ -15,7 +15,7 @@ from disassemble_iopboot import decode_instruction, disassemble_iopboot  # noqa:
 class IOPBootDisassemblerTests(unittest.TestCase):
     def test_wait_loop_decode(self) -> None:
         self.assertEqual(decode_instruction(0x8E060000, 0x558), "lw a2, 0(s0)")
-        self.assertEqual(decode_instruction(0x8FC20058, 0x55C), "lw v0, 88(sp)")
+        self.assertEqual(decode_instruction(0x8FC20058, 0x55C), "lw v0, 88(fp)")
         self.assertEqual(decode_instruction(0x1462000A, 0x564), "bne v1, v0, 0x00000590")
         self.assertEqual(decode_instruction(0x8E020000, 0x594), "lw v0, 0(s0)")
         self.assertEqual(decode_instruction(0x1440FFEE, 0x59C), "bne v0, zero, 0x00000558")
