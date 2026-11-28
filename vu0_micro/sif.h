@@ -86,7 +86,7 @@ SIFResult sif_iop_send(SIFState *state, const void *data, size_t bytes);
 SIFResult sif_ee_receive(SIFState *state, void *data, size_t bytes);
 uint32_t sif_fifo_available(const SIFState *state, int iop_to_ee);
 SIFResult sif_submit_dma(SIFState *state,
-                         const uint8_t *ee_ram,
+                         uint8_t *ee_ram,
                          size_t ee_ram_size,
                          const SIFDmaTransfer *transfers,
                          uint32_t count,

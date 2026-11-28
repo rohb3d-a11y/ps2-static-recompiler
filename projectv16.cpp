@@ -2538,6 +2538,8 @@ void ps2_syscall(Ctx* c) {
     u32 n = (u32)(nr < 0 ? -(s64)nr : nr);
     u32 a0 = (u32)c->r[4].lo;
     u32 a1 = (u32)c->r[5].lo;
+    u32 a2 = (u32)c->r[6].lo;
+    u32 a3 = (u32)c->r[7].lo;
     s32 result = 0;
     const u32 syscall_pc = c->pc;
     ps2_trace_syscall(c, nr, n, "enter");

@@ -75,8 +75,10 @@ int main(void) {
         if ((s32)c.r[2].lo != 0 || rd32(table + 0x12Cu * 4u) != 0x00100000u) return 35;
         call_nr(&c, 0x74, (u32)-15358, 0x00100000u);
         if ((s32)c.r[2].lo != 0 || rd32(0x80002F88u) != 0x00100000u) return 36;
+        call_nr(&c, -15358, 0u, 0u);
+        if ((s32)c.r[2].lo != 42) return 37;
         call_nr(&c, 91, 0x12Cu, 0u);
-        if ((u32)c.r[2].lo != 0x00100000u) return 37;
+        if ((u32)c.r[2].lo != 0x00100000u) return 38;
         call_nr(&c, 0x74, 0x7FFFFFFFu, word);
         if ((s32)c.r[2].lo != -22) return 38;
         puts("Kernel syscall table + FindAddress four-hit chain: PASS");

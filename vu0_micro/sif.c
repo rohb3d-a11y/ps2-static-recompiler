@@ -175,7 +175,7 @@ uint32_t sif_fifo_available(const SIFState *state, int iop_to_ee) {
 }
 
 SIFResult sif_submit_dma(SIFState *state,
-                         const uint8_t *ee_ram,
+                         uint8_t *ee_ram,
                          size_t ee_ram_size,
                          const SIFDmaTransfer *transfers,
                          uint32_t count,
@@ -214,7 +214,7 @@ SIFResult sif_submit_dma(SIFState *state,
         if (directions[i] == 0u)
             memcpy(state->iop_ram + iop_offsets[i], ee_ram + ee_offsets[i], transfers[i].size);
         else
-            memcpy((uint8_t *)ee_ram + ee_offsets[i], state->iop_ram + iop_offsets[i], transfers[i].size);
+            memcpy(ee_ram + ee_offsets[i], state->iop_ram + iop_offsets[i], transfers[i].size);
     }
 
     uint32_t id = state->next_dma_id++;
