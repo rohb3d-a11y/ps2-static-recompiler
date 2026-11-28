@@ -3684,6 +3684,28 @@ static void ps2_iop_dump_pc_state(const char* phase) {
         g_iop_cpu.cp0[12], g_iop_cpu.cp0[13], g_iop_cpu.i_stat,
         g_iop_cpu.i_mask, g_iop_cpu.i_ctrl);
     {
+        u32 handoff_pointer = 0u;
+        memcpy(&handoff_pointer, g_sif.iop_ram + 0x04u, sizeof(handoff_pointer));
+        if (handoff_pointer != 0u &&
+            (u64)handoff_pointer + 0x80u <= sizeof(g_sif.iop_ram)) {
+            const u32 dump_start = handoff_pointer >= 0x20u
+                ? handoff_pointer - 0x20u : 0u;
+            const u32 dump_end = handoff_pointer + 0x80u;
+            fprintf(stderr,
+                "[iop:handoff-object] phase=%s pointer=%08X range=%08X..%08X\\n",
+                phase ? phase : "run", handoff_pointer, dump_start, dump_end);
+            for (u32 address = dump_start; address < dump_end; address += 4u) {
+                u32 value = 0u;
+                memcpy(&value, g_sif.iop_ram + address, sizeof(value));
+                fprintf(stderr, "[iop:handoff-object-word] %08X: %08X\\n",
+                        address, value);
+            }
+        } else {
+            fprintf(stderr, "[iop:handoff-object] phase=%s pointer=%08X invalid-or-null\\n",
+                    phase ? phase : "run", handoff_pointer);
+        }
+    }
+    {
         const IOPDmaChannel *d9 = &g_iop_dma.sif0;
         const IOPDmaChannel *d10 = &g_iop_dma.sif1;
         fprintf(stderr,
