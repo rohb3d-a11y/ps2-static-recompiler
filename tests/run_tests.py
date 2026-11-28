@@ -404,7 +404,7 @@ run([iop_cpu_test], env={**os.environ,
                          "ASAN_OPTIONS": "detect_leaks=0:halt_on_error=1",
                          "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1"})
 
-# Raw IOPBOOT ROM decoder: verify ROMDIR extraction and the observed handoff-loop branch targets.
+# Raw IOPBOOT ROM decoder: verify R3000A decoding and BIOS module-address mapping.
 run([sys.executable, ROOT / "tests/test_iopboot_disasm.py"])
 
 # IOP ELF/IRX loader regression: relocations, module imports/exports and ROM module alignment.
