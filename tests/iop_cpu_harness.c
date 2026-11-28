@@ -234,6 +234,22 @@ static void test_iop_instruction_vs_data_bus_errors(void) {
     assert(cpu.last_bad_vaddr == 0x80800000u);
 }
 
+static void test_iop_bios_stack_top_mirror(void) {
+    uint8_t ram[IOP_RAM_DEFAULT_SIZE] = {0};
+    IOPCPU cpu;
+    const uint32_t store_ra = 0xAFBF0078u; /* sw ra,0x78(sp), BIOS reset stack frame */
+    memcpy(ram + 0x1000u, &store_ra, sizeof(store_ra));
+    iop_cpu_init(&cpu, ram, sizeof(ram), NULL, 0u, NULL);
+    cpu.r[29] = 0x00200000u; /* BIOS stack top is the first RAM mirror boundary. */
+    cpu.r[31] = 0xBFC4A454u;
+    iop_cpu_set_pc(&cpu, 0x1000u);
+    assert(iop_cpu_step(&cpu) == IOP_STEP_OK);
+    uint32_t saved_ra = 0u;
+    memcpy(&saved_ra, ram + 0x78u, sizeof(saved_ra));
+    assert(saved_ra == 0xBFC4A454u);
+    assert(cpu.last_exception == 0u);
+}
+
 static void test_iop_ram_mirrors(void) {
     uint8_t ram[IOP_RAM_DEFAULT_SIZE] = {0};
     IOPCPU cpu;
@@ -487,6 +503,7 @@ int main(void) {
     test_iop_kseg1_internal_irq_register();
     test_iop_kseg2_cache_control_shadow();
     test_iop_instruction_vs_data_bus_errors();
+    test_iop_bios_stack_top_mirror();
     test_iop_ram_mirrors();
     test_bios_reset_vector_alias();
     test_iop_reset_cp0_and_boot_exception_vector();
