@@ -289,6 +289,7 @@ static void test_sif_control_register_fixed_bits(void) {
         uint8_t ram[IOP_RAM_DEFAULT_SIZE] = {0};
         IOPCPU cpu;
         IOPBus bus;
+        sif_init(&sif);
         bus.opaque = &sif;
         bus.read = sif_bus_read;
         bus.write = sif_bus_write;
