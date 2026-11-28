@@ -37,14 +37,21 @@ int main(void) {
     if (!iop_ram) return 1;
     if (!iop_write(dpcr2, 0x0000FF00u)) return 2;
 
-    /* EE -> SIF1 FIFO -> IOP DMA channel 10 -> IOP RAM. */
+    /* EE -> SIF1 FIFO -> IOP DMA channel 10 -> IOP RAM.
+       Start both endpoints while the global EE DMAC is disabled, then enable it. */
     memcpy(ps2_ram + 0x4000u, ee_to_iop, sizeof(ee_to_iop));
+    hw_write(0x1000E000u, 0u, 4);
     if (!iop_write(d10 + 0x00u, 0x1000u) ||
         !iop_write(d10 + 0x04u, 4u) ||
         !iop_write(d10 + 0x08u, 1u << 24)) return 3;
     hw_write(ee_sif1 + 0x10u, 0x4000u, 4);
     hw_write(ee_sif1 + 0x20u, 1u, 4);
     hw_write(ee_sif1, 0x100u, 4);
+    if ((hw_read(ee_sif1, 4) & 0x100u) == 0u ||
+        (iop_read(d10 + 0x08u, &reg) == 0) || (reg & (1u << 24)) == 0u)
+        return 15;
+    if (memcmp(iop_ram + 0x1000u, (uint8_t[16]){0}, 16u) != 0) return 16;
+    hw_write(0x1000E000u, 1u, 4);
     if (!equal_bytes(iop_ram + 0x1000u, ee_to_iop, sizeof(ee_to_iop))) {
         fputs("EE->IOP SIF1 payload mismatch\n", stderr);
         return 4;
@@ -59,14 +66,18 @@ int main(void) {
     if (!iop_read(d10 + 0x08u, &reg) || (reg & (1u << 24))) return 5;
     if (hw_read(ee_sif1, 4) & 0x100u) return 6;
 
-    /* IOP DMA channel 9 -> SIF0 FIFO -> EE DMA channel 5 -> EE RAM. */
+    /* IOP DMA channel 9 -> SIF0 FIFO -> EE DMA channel 5 -> EE RAM.
+       Start the EE receiver first: it must resume when IOP data reaches SIF0. */
     memcpy(iop_ram + 0x2000u, iop_to_ee, sizeof(iop_to_ee));
-    if (!iop_write(d9 + 0x00u, 0x2000u) ||
-        !iop_write(d9 + 0x04u, 4u) ||
-        !iop_write(d9 + 0x08u, (1u << 24) | 1u)) return 7;
+    memset(ps2_ram + 0x6000u, 0, sizeof(iop_to_ee));
     hw_write(ee_sif0 + 0x10u, 0x6000u, 4);
     hw_write(ee_sif0 + 0x20u, 1u, 4);
     hw_write(ee_sif0, 0x100u, 4);
+    if ((hw_read(ee_sif0, 4) & 0x100u) == 0u ||
+        ps2_ram[0x6000u] != 0u) return 17;
+    if (!iop_write(d9 + 0x00u, 0x2000u) ||
+        !iop_write(d9 + 0x04u, 4u) ||
+        !iop_write(d9 + 0x08u, (1u << 24) | 1u)) return 7;
     if (!equal_bytes(ps2_ram + 0x6000u, iop_to_ee, sizeof(iop_to_ee))) {
         fputs("IOP->EE SIF0 payload mismatch\n", stderr);
         return 8;
