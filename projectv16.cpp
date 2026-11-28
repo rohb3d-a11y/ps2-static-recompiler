@@ -3752,7 +3752,7 @@ int ps2_iop_boot(const char* bios_path) {
     iop_cpu_init(&g_iop_cpu, g_sif.iop_ram, sizeof(g_sif.iop_ram),
                  g_iop_bios, g_iop_bios_size, &bus);
     iop_cpu_set_memory_write_trace(&g_iop_cpu, ps2_iop_config_write_trace,
-                                   NULL, 0u, 0x21000u, 8192u);
+                                   NULL, 0x500u, 0x20100u, 32768u);
     IOPDmaBus dma_bus;
     dma_bus.opaque = NULL;
     dma_bus.read_memory = ps2_iop_dma_read_memory;
