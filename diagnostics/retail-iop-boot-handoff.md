@@ -149,6 +149,16 @@ Disassembly of the actual RESET payload shows a concrete early boot path:
 
 The IOP BIOS probe should now be checked against these addresses: first whether the observed PRID selects the 0x800 or 0x2000 path, then whether the RDRAM call at 0x9FC41000 returns, and finally whether execution reaches 0x9FC00C00. This is more specific than treating PC 0x134/0x558 traces as if they were necessarily the reset entry path.
 
+## ICFG mode selection resolved from the RESET module strings
+
+The RESET module's second-stage code resolves the ICFG bit-3 direction unambiguously by the ROM-resident module names:
+
+- With PRID >= 16 (the modeled PS2 IOP PRID is 0x1F), ICFG bit 3 clear branches to the scanner call whose name pointer resolves to the ASCII string `IOPBOOT`.
+- With PRID >= 16 and ICFG bit 3 set, the code falls through to the scanner call whose name pointer resolves to `TBIN`.
+- With PRID < 16, the code takes the TBIN path regardless of ICFG bit 3.
+
+Therefore the current IOP CPU's default ICFG shadow value of zero is intentional for PS2 mode: it selects IOPBOOT, not TBIN. Do not set bit 3 to one as a generic PS2-mode fix. The IOP BIOS probe now prints PRID, ICFG, bit 3, and the module name implied by this exact branch logic so this decision is visible in its trace.
+
 ## Exact evidence required for the next fix
 
 Use the next successful retail workflow artifact to capture:
