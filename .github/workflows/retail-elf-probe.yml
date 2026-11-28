@@ -62,6 +62,10 @@ jobs:
             git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
 
+      - name: Run full PS2 regression suite
+        run: |
+          python3 tests/run_tests.py
+
       - name: Run runtime regression tests
         run: |
           python3 tests/test_runtime_tracing.py
@@ -106,7 +110,13 @@ jobs:
           fi
 
       - name: Fail workflow when retail execution does not complete
-        if: steps.retail_probe.outcome == 'failure'
+        if: always()
         run: |
-          echo "Retail execution failed or exceeded its time budget; diagnostics were uploaded above."
-          exit 1
+          if [ "${{ steps.retail_probe.outcome }}" = "failure" ]; then
+            echo "Retail execution failed or exceeded its wall-clock time budget."
+            exit 1
+          fi
+          if [ -f retail-elf-trace.log ] && grep -Eq '\\[ps2\\] EE (loop budget exhausted|call-depth limit reached)' retail-elf-trace.log; then
+            echo "Retail execution hit an EE safety budget; this is a diagnostic stop, not a successful game boot."
+            exit 1
+          fi
