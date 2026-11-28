@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Inspect the PS2 BIOS ROMDIR and print IOP boot configuration files.
+"""Inspect BIOS IOP boot-config ROMDIR entries and compare runtime IOP RAM.
 
-The BIOS ROM is a concatenation of ROM files. ROMDIR entries are 16 bytes:
-name[10], extinfo_size[u16], file_size[u32]. File data starts at offset zero
-and follows the entry order, so each file's offset is the sum of earlier sizes.
+ROMDIR entries are 16 bytes: name[10], extinfo_size[u16], file_size[u32].
+The tool preserves raw bytes; it does not normalize CR/LF or strip NUL bytes
+before an optional byte-for-byte comparison with an IOP RAM dump.
 """
 from __future__ import annotations
 
@@ -12,8 +12,10 @@ import re
 import struct
 from pathlib import Path
 
+RomEntry = tuple[str, int, int, int, int]
 
-def parse_bios(path: Path) -> tuple[list[tuple[str, int, int, int, int]], bytes]:
+
+def parse_bios(path: Path) -> tuple[list[RomEntry], bytes]:
     data = path.read_bytes()
     if len(data) < 0x10000:
         raise ValueError(f"BIOS image is unexpectedly small: {len(data)} bytes")
@@ -24,7 +26,7 @@ def parse_bios(path: Path) -> tuple[list[tuple[str, int, int, int, int]], bytes]
     if romdir + 16 > len(data):
         raise ValueError("truncated first ROMDIR entry")
 
-    entries: list[tuple[str, int, int, int, int]] = []
+    entries: list[RomEntry] = []
     file_offset = 0
     cursor = romdir
     for _ in range(4096):
@@ -35,13 +37,14 @@ def parse_bios(path: Path) -> tuple[list[tuple[str, int, int, int, int]], bytes]
             break
         name = raw_name.split(b"\x00", 1)[0].decode("ascii", "replace")
         ext_size, file_size = struct.unpack_from("<HI", data, cursor + 10)
-        if file_offset + file_size > len(data):
+        end = file_offset + file_size
+        if end > len(data):
             raise ValueError(
-                f"{name}: file range 0x{file_offset:X}..0x{file_offset + file_size:X} "
+                f"{name}: file range 0x{file_offset:X}..0x{end:X} "
                 f"exceeds BIOS size 0x{len(data):X}"
             )
         entries.append((name, file_offset, file_size, ext_size, cursor))
-        file_offset = (file_offset + file_size + 15) & ~15
+        file_offset = (end + 15) & ~15
         cursor += 16
     else:
         raise ValueError("ROMDIR table has no terminator within 4096 entries")
@@ -56,43 +59,110 @@ def parse_bios(path: Path) -> tuple[list[tuple[str, int, int, int, int]], bytes]
     return entries, data
 
 
+def module_payload(entries: list[RomEntry], bios: bytes, name: str) -> tuple[int, bytes]:
+    entry = next((item for item in entries if item[0] == name), None)
+    if entry is None:
+        raise ValueError(f"{name} is not present in BIOS ROMDIR")
+    _, offset, size, _, _ = entry
+    end = offset + size
+    if offset < 0 or end > len(bios):
+        raise ValueError(f"{name} payload range 0x{offset:X}..0x{end:X} is outside BIOS")
+    return offset, bios[offset:end]
+
+
+def compare_runtime_payload(payload: bytes, ram: bytes, destination: int) -> tuple[bytes, int | None]:
+    """Return runtime bytes and first differing offset; reject out-of-range reads."""
+    if destination < 0:
+        raise ValueError("runtime destination must not be negative")
+    end = destination + len(payload)
+    if end > len(ram):
+        raise ValueError(
+            f"runtime range 0x{destination:X}..0x{end:X} exceeds RAM dump "
+            f"size 0x{len(ram):X}"
+        )
+    actual = ram[destination:end]
+    mismatch = next((i for i, (expected, found) in enumerate(zip(payload, actual))
+                     if expected != found), None)
+    return actual, mismatch
+
+
+def describe_payload(payload: bytes) -> str:
+    nul = payload.find(b"\x00")
+    return (
+        f"bytes={len(payload)} first_nul="
+        + (f"0x{nul:X}" if nul >= 0 else "absent")
+        + f" CR={payload.count(bytes([13]))} LF={payload.count(bytes([10]))}"
+        + f" head={payload[:16].hex(' ')} tail={payload[-16:].hex(' ')}"
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("bios", nargs="?", default="scph77001-us.bin")
+    parser.add_argument(
+        "--runtime-iop-ram", type=Path,
+        help="raw IOP RAM dump captured at the configuration scan",
+    )
+    parser.add_argument(
+        "--config-address", type=lambda value: int(value, 0),
+        help="IOP RAM destination address of the IOPBTCONF payload (e.g. 0x20020)",
+    )
     args = parser.parse_args()
-    entries, data = parse_bios(Path(args.bios))
+    if (args.runtime_iop_ram is None) != (args.config_address is None):
+        parser.error("--runtime-iop-ram and --config-address must be supplied together")
 
+    entries, data = parse_bios(Path(args.bios))
     print(f"BIOS bytes: {len(data)}")
     print(f"ROMDIR offset: 0x{entries[0][4]:08X}")
     print(f"ROMDIR entries: {len(entries)}")
     for name, offset, size, ext_size, _ in entries:
         print(f"{name:12s} offset=0x{offset:08X} size=0x{size:08X} ext=0x{ext_size:04X}")
 
-    print("\\nKey IOP module signatures:")
+    print("\nKey IOP module signatures:")
     for target in ("SYSMEM", "LOADCORE", "EXCEPMAN", "SIFMAN", "SIFCMD", "IOPBOOT"):
-        match = next((e for e in entries if e[0] == target), None)
+        match = next((entry for entry in entries if entry[0] == target), None)
         if match:
             _, offset, size, _, _ = match
-            print(f"{target:10s} offset=0x{offset:08X} size=0x{size:08X} head={data[offset:offset + 8].hex(' ')}")
+            print(f"{target:10s} offset=0x{offset:08X} size=0x{size:08X} "
+                  f"head={data[offset:offset + 8].hex(' ')}")
 
+    runtime_ram = args.runtime_iop_ram.read_bytes() if args.runtime_iop_ram else None
     for target in ("IOPBTCONF", "IOPBTCON2"):
-        match = next((e for e in entries if e[0] == target), None)
-        if not match:
+        try:
+            offset, payload = module_payload(entries, data, target)
+        except ValueError:
             print(f"\n[{target}] not present")
             continue
-        _, offset, size, _, _ = match
-        payload = data[offset:offset + size]
-        lines = [line.strip() for line in payload.decode("ascii", "replace").rstrip("\x00").splitlines()]
+
+        print(f"\n===== {target} (ROM offset 0x{offset:X}) =====")
+        print(describe_payload(payload))
+        lines = [
+            line.strip()
+            for line in payload.decode("ascii", "replace").rstrip("\x00").splitlines()
+        ]
         lines = [line for line in lines if line and not line.startswith("#")]
-        tokens = [token.decode("ascii") for token in re.findall(rb"[A-Z][A-Z0-9]{2,9}", payload)]
+        tokens = [
+            token.decode("ascii")
+            for token in re.findall(rb"[A-Z][A-Z0-9]{2,9}", payload)
+        ]
         modules = [line for line in lines if line and line[0].isalpha() and line.isascii()]
         directives = [line for line in lines if line.startswith(("@", "!"))]
-        print(f"\n===== {target} ({size} bytes, offset 0x{offset:X}) =====")
-        print("header bytes: " + payload[:8].hex(" "))
-        print("trailer bytes: " + payload[-16:].hex(" "))
         print(f"module-like tokens ({len(tokens)}): " + ", ".join(tokens))
         print(f"clean module lines ({len(modules)}): " + ", ".join(modules))
         print("boot directives: " + ", ".join(directives))
+
+        if runtime_ram is not None and target == "IOPBTCONF":
+            actual, mismatch = compare_runtime_payload(payload, runtime_ram, args.config_address)
+            if mismatch is None:
+                print(f"RUNTIME COMPARE: exact match at IOP RAM 0x{args.config_address:X} "
+                      f"(0x{len(payload):X} bytes)")
+            else:
+                start = max(0, mismatch - 8)
+                stop = min(len(payload), mismatch + 9)
+                print(f"RUNTIME COMPARE: first mismatch at payload+0x{mismatch:X} "
+                      f"(IOP RAM 0x{args.config_address + mismatch:X})")
+                print(f"  ROM : {payload[start:stop].hex(' ')}")
+                print(f"  RAM : {actual[start:stop].hex(' ')}")
 
     return 0
 
