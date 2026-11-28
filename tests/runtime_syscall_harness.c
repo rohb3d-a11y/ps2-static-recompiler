@@ -77,8 +77,22 @@ int main(void) {
         if ((s32)c.r[2].lo != 0 || rd32(0x80002F88u) != 0x00100000u) return 36;
         call_nr(&c, -15358, 0u, 0u);
         if ((s32)c.r[2].lo != 42) return 37;
-        call_nr(&c, 91, 0x12Cu, 0u);
-        if ((u32)c.r[2].lo != 0x00100000u) return 38;
+        /* The OSD GetEntryAddress stub searches the six-entry table copied
+           to 0x80076710, not the main syscall table. */
+        struct OSDEntry { u32 number, handler; } osd_entries[6] = {
+            {0xFCu, 0x80074138u}, {0xFEu, 0x80074088u},
+            {0xFDu, 0x80074350u}, {0xFFu, 0x800742A8u},
+            {(u32)-15358, 0x80074498u}, {0x12Cu, 0x80074000u}
+        };
+        memcpy(ps2_ram + 0x00405000u, osd_entries, sizeof(osd_entries));
+        c.r[6].lo = sizeof(osd_entries);
+        call_nr(&c, 90, 0x80076710u, 0x00405000u);
+        call_nr(&c, 91, 0xFCu, 0x80076000u);
+        if ((u32)c.r[2].lo != 0x80074138u) return 38;
+        call_nr(&c, 91, (u32)-15358, 0x80076000u);
+        if ((u32)c.r[2].lo != 0x80074498u) return 39;
+        call_nr(&c, 91, 0x12Cu, 0x80076000u);
+        if ((u32)c.r[2].lo != 0x80074000u) return 40;
         call_nr(&c, 0x74, 0x7FFFFFFFu, word);
         if ((s32)c.r[2].lo != -22) return 38;
         puts("Kernel syscall table + FindAddress four-hit chain: PASS");
@@ -97,6 +111,8 @@ int main(void) {
     {
         const u32 cfg = 0x00402000u;
         wr32(cfg, 0x00123456u);
+        call_nr(&c, 0x74, 74u, 0x80074138u);
+        call_nr(&c, 0x74, 75u, 0x80074088u);
         call_nr(&c, 74, cfg, 0u);
         wr32(cfg, 0u);
         call_nr(&c, 75, cfg, 0u);

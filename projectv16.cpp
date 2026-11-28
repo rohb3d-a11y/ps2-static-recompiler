@@ -2096,6 +2096,21 @@ static void ps2_mark_guest_write(u8* destination, u32 bytes) {
     else if (dst >= spr && dst + bytes <= spr + PS2_SPR_SIZE)
         ps2_spr_write_mark();
 }
+static u32 ps2_osd_get_entry_address(u32 syscall_number, u32 start_index) {
+    /* The retail OSD patch copied a six-entry { syscall, handler } table to
+       0x80076710; its GetEntryAddress stub searches this table, not the main
+       EE kernel syscall table at 0x80011F80. */
+    u8* raw = NULL;
+    if (!ps2_mem_span(0x80076710u, 6u * 8u, &raw)) return 0u;
+    u32 first = start_index < 6u ? start_index : 0u;
+    for (u32 i = first; i < 6u; ++i) {
+        u32 number = 0u, handler = 0u;
+        memcpy(&number, raw + i * 8u, 4u);
+        memcpy(&handler, raw + i * 8u + 4u, 4u);
+        if (number == syscall_number) return handler;
+    }
+    return 0u;
+}
 
 static bool ps2_dma0_read_memory(void* opaque, uint32_t address, void* dst, size_t bytes) {
     (void)opaque;
@@ -2560,15 +2575,23 @@ void ps2_syscall(Ctx* c) {
         return;
     }
     if (n == 91u) { /* GetEntryAddress(syscall_number) */
-        result = (s32)ps2_syscall_handler_get((s32)a0);
+        result = (s32)ps2_osd_get_entry_address(a0, a1);
         c->r[2].lo = (u64)(s64)result;
         ps2_trace_syscall(c, nr, n, "exit");
         return;
     }
 
+    /* HLE implementations below intentionally supersede copied OSD/kernel
+       stubs when those stubs are registered in the guest syscall table. */
+    const int hle_builtin =
+        n == 18u || n == 19u || n == 74u || n == 75u ||
+        n == 90u || n == 91u || n == 94u || n == 95u ||
+        n == 100u || n == 107u || n == 110u || n == 111u ||
+        n == 116u || (n >= 118u && n <= 122u);
+
     /* SetSyscall entries are indexed by the signed syscall number, as in the
        EE kernel table. Preserve interrupt-safe negative syscall aliases. */
-    if (n != 0x74u) {
+    if (!hle_builtin) {
         const u32 guest_handler = ps2_syscall_handler_get(nr);
         if (guest_handler != 0u) {
             ps2_call(c, guest_handler);

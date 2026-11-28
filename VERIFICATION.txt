@@ -93,3 +93,8 @@ Follow-up — retail bootstrap after FindAddress:
 - Real Vice City trace now completes both initial FindAddress lookups: 0x0011BC90 -> 0x8001218C and 0x0011BC58 -> 0x800120E8.
 - The next observed work is kernel OSD patching and SIF initialization; syscall IDs 90/91, 118–122, 74/75, and DMAC handler registration are now covered by HLE paths and regression fixtures.
 - Retail title-screen boot remains unverified pending the next bounded run.
+
+
+Follow-up — OSD patch table:
+- Retail disassembly shows GetEntryAddress scans six {syscall_number, handler} pairs at 0x80076710; this differs from the main kernel table at 0x80011F80.
+- The HLE path now reproduces that exact lookup and prevents uncompiled OSD stub pointers from shadowing implemented kernel services.

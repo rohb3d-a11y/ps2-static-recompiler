@@ -190,3 +190,10 @@
 - Added SIF DMA status/submit/d-chain/register syscalls, bidirectional SIF DMA transfer support, OSD config accessors, and DMAC handler registration state.
 - Expanded retail ELF disassembly diagnostics to include the dynamically copied kernel handlers, copy source blobs, and the next observed instruction-budget PC.
 - The FindAddress kernel-table lookup now completes in the real Vice City trace; the next bootstrap services are being validated independently.
+
+
+## v16.27-dev — emulate the retail OSD GetEntryAddress stub
+
+- Corrected GetEntryAddress to search the six-entry OSD patch table copied to EE address 0x80076710, matching the retail MIPS routine at source address 0x00438F10.
+- HLE syscall implementations now take precedence over guest-registered OSD stub pointers for Copy/GetEntryAddress, OSD config, SIF, and DMAC operations.
+- Added regression coverage for copied OSD table lookup, negative syscall IDs, and HLE dispatch when the guest table contains copied stub addresses.
