@@ -106,6 +106,13 @@ OSDSYS       offset=0x00339FD7 size=0x00058C74 ext=0x000C
 KERNEL       offset=0x00392C4B size=0x000173E8 ext=0x000C
 -            offset=0x003AA033 size=0x00035D20 ext=0x0000
 DECKARD      offset=0x003DFD53 size=0x00020000 ext=0x0010
+\nKey IOP module signatures:
+SYSMEM     offset=0x0001EE29 size=0x00001211 head=4d 41 4e 0a 53 45 43 52
+LOADCORE   offset=0x0002003A size=0x0000257D head=00 00 05 00 00 00 30 0c
+EXCEPMAN   offset=0x000225B7 size=0x00000BD9 head=00 02 00 00 00 50 1c 00
+SIFMAN     offset=0x0003F14F size=0x00001599 head=00 34 03 00 00 04 00 00
+SIFCMD     offset=0x00043F15 size=0x00002231 head=6f 77 20 28 32 29 00 00
+IOPBOOT    offset=0x00049E8D size=0x00001160 head=00 00 00 00 00 00 00 00
 
 ===== IOPBTCONF (234 bytes, offset 0x1EC7C) =====
 header bytes: 00 c0 00 08 00 00 00 00
