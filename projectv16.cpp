@@ -1809,6 +1809,8 @@ u64 g_ee_instruction_budget = 0;
 static u64 g_ee_instruction_count = 0;
 static u32 g_ps2_call_depth = 0;
 static u32 g_syscall_count = 0, g_exception_count = 0, g_mmio_trace_count = 0;
+static u64 g_sif_getreg_calls = 0u, g_sif_smflag_polls = 0u;
+static u32 g_sif_getreg_last_index = 0u, g_sif_getreg_last_value = 0u;
 static u32 g_findaddress_trace_count = 0;
 static u64 g_findaddress_cache_clock = 0u;
 static u64 g_findaddress_cache_builds = 0u, g_findaddress_cache_hits = 0u;
@@ -1847,6 +1849,10 @@ void ps2_runtime_set_trace(int syscalls, int exceptions, int mmio) {
     g_trace_exceptions = exceptions != 0;
     g_trace_mmio = mmio != 0;
     g_syscall_count = 0;
+    g_sif_getreg_calls = 0u;
+    g_sif_smflag_polls = 0u;
+    g_sif_getreg_last_index = 0u;
+    g_sif_getreg_last_value = 0u;
     g_findaddress_trace_count = 0;
     g_exception_count = 0;
     g_mmio_trace_count = 0;
@@ -2793,7 +2799,12 @@ void ps2_syscall(Ctx* c) {
     case 121: /* SifSetReg */
         result = sif_set_reg(&g_sif, a0, a1) == SIF_OK ? 0 : -22; break;
     case 122: /* SifGetReg */
-        result = (s32)sif_get_reg(&g_sif, a0); break;
+        result = (s32)sif_get_reg(&g_sif, a0);
+        ++g_sif_getreg_calls;
+        g_sif_getreg_last_index = a0;
+        g_sif_getreg_last_value = (u32)result;
+        if (a0 == SIF_LEGACY_REG_SMFLAG) ++g_sif_smflag_polls;
+        break;
     case 131: { /* FindAddress: a0=start, a1=end, a2=word to find; return matching address or 0 */
         const u32 target = (u32)c->r[6].lo;
         const u32 found = ps2_find_address(a0, a1, target);
@@ -3830,6 +3841,11 @@ int main(int argc, char** argv) {
     if (g_iop_initialized) ps2_iop_run_steps(iop_step_budget, "post-ee");
     fprintf(stderr, "[ps2] final-v0=%016llX\\n", (unsigned long long)c.r[2].lo);
     gs_shutdown();
+    fprintf(stderr, "[ps2] SIF GetReg calls=%llu SMFLAG polls=%llu last-index=%u last-value=%08X current-SMFLAG=%08X\\n",
+            (unsigned long long)g_sif_getreg_calls,
+            (unsigned long long)g_sif_smflag_polls,
+            g_sif_getreg_last_index, g_sif_getreg_last_value,
+            sif_get_reg(&g_sif, SIF_LEGACY_REG_SMFLAG));
     fprintf(stderr, "[ps2] run finished: unimplemented=%u unmapped-mmio=%u strict=%d syscalls=%u exceptions=%u traced-mmio=%u\\n",
             g_unimpl_count, g_hw_unmapped_count, g_strict_mode,
             g_syscall_count, g_exception_count, g_mmio_trace_count);
