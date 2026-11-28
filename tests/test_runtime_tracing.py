@@ -257,7 +257,7 @@ def main() -> int:
              ROOT / "tests/sif_dma_runtime_harness.c", "-lm", "-o", sif_dma_runner],
             cwd=ROOT)
         sif_dma_run = run([sif_dma_runner], cwd=ROOT, capture=True)
-        if "Runtime EE<->IOP SIF0/SIF1 DMA payload and completion: PASS" not in sif_dma_run.stdout:
+        if "Runtime EE<->IOP SIF0/SIF1 linear FIFO harness: PASS" not in sif_dma_run.stdout:
             print("SIF DMA integration output:\\n" + sif_dma_run.stdout)
             raise SystemExit("EE/IOP SIF DMA integration did not transfer both payloads")
 
