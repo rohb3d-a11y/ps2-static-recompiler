@@ -196,6 +196,798 @@
    0x0011BD8C: 0040902D  .word 0x0040902D
    0x0011BD90: 2650FE98  addiu $s0,$s2,0xFE98 (-360)
    0x0011BD94: 12300014  beq $s1,$s0,0x0011BDE8
+
+=== MIPS window around 0x0011C2A8 ===
+   0x0011C1E8: 3C020044  lui $v0,0x0044
+   0x0011C1EC: 0200202D  .word 0x0200202D
+   0x0011C1F0: 8C468450  lw $a2,-31664($v0)
+   0x0011C1F4: 0220282D  .word 0x0220282D
+   0x0011C1F8: DFBF0020  .word 0xDFBF0020
+   0x0011C1FC: DFB10010  .word 0xDFB10010
+   0x0011C200: 24C60004  addiu $a2,$a2,0x0004 (4)
+   0x0011C204: DFB00000  .word 0xDFB00000
+   0x0011C208: 08044AA8  j 0x00112AA0
+   0x0011C20C: 27BD0030  addiu $sp,$sp,0x0030 (48)
+   0x0011C210: 27BDFFE0  addiu $sp,$sp,0xFFE0 (-32)
+   0x0011C214: FFB00000  .word 0xFFB00000
+   0x0011C218: FFBF0010  .word 0xFFBF0010
+   0x0011C21C: 0C047054  jal 0x0011C150
+   0x0011C220: 0080802D  .word 0x0080802D
+   0x0011C224: 0200202D  .word 0x0200202D
+   0x0011C228: DFBF0010  .word 0xDFBF0010
+   0x0011C22C: DFB00000  .word 0xDFB00000
+   0x0011C230: 08044AA0  j 0x00112A80
+   0x0011C234: 27BD0020  addiu $sp,$sp,0x0020 (32)
+   0x0011C238: 27BDFFE0  addiu $sp,$sp,0xFFE0 (-32)
+   0x0011C23C: 00A0302D  .word 0x00A0302D
+   0x0011C240: FFB00000  .word 0xFFB00000
+   0x0011C244: 0080802D  .word 0x0080802D
+   0x0011C248: FFBF0010  .word 0xFFBF0010
+   0x0011C24C: 3C04004B  lui $a0,0x004B
+   0x0011C250: 0200282D  .word 0x0200282D
+   0x0011C254: 0C04700E  jal 0x0011C038
+   0x0011C258: 24848A20  addiu $a0,$a0,0x8A20 (-30176)
+   0x0011C25C: 0C047054  jal 0x0011C150
+   0x0011C260: 00000000  sll $zero,$zero,0
+   0x0011C264: 3C020044  lui $v0,0x0044
+   0x0011C268: 0200202D  .word 0x0200202D
+   0x0011C26C: 8C458450  lw $a1,-31664($v0)
+   0x0011C270: DFBF0010  .word 0xDFBF0010
+   0x0011C274: DFB00000  .word 0xDFB00000
+   0x0011C278: 24A50004  addiu $a1,$a1,0x0004 (4)
+   0x0011C27C: 08044CA0  j 0x00113280
+   0x0011C280: 27BD0020  addiu $sp,$sp,0x0020 (32)
+   0x0011C284: 00000000  sll $zero,$zero,0
+   0x0011C288: 24030074  addiu $v1,$zero,0x0074 (116)
+   0x0011C28C: 0000000C  syscall
+   0x0011C290: 03E00008  jr $ra
+   0x0011C294: 00000000  sll $zero,$zero,0
+   0x0011C298: 2403005A  addiu $v1,$zero,0x005A (90)
+   0x0011C29C: 0000000C  syscall
+   0x0011C2A0: 03E00008  jr $ra
+   0x0011C2A4: 00000000  sll $zero,$zero,0
+>> 0x0011C2A8: 00063082  srl $a2,$a2,2
+   0x0011C2AC: 10C0000A  beq $a2,$zero,0x0011C2D8
+   0x0011C2B0: 0000382D  .word 0x0000382D
+   0x0011C2B4: 00000000  sll $zero,$zero,0
+   0x0011C2B8: 8CA30000  lw $v1,0($a1)
+   0x0011C2BC: 24E70001  addiu $a3,$a3,0x0001 (1)
+   0x0011C2C0: 24A50004  addiu $a1,$a1,0x0004 (4)
+   0x0011C2C4: 00E6102B  sltu $v0,$a3,$a2
+   0x0011C2C8: AC830000  sw $v1,0($a0)
+   0x0011C2CC: 24840004  addiu $a0,$a0,0x0004 (4)
+   0x0011C2D0: 1440FFF9  bne $v0,$zero,0x0011C2B8
+   0x0011C2D4: 00000000  sll $zero,$zero,0
+   0x0011C2D8: 03E00008  jr $ra
+   0x0011C2DC: 0000102D  .word 0x0000102D
+   0x0011C2E0: 2403005B  addiu $v1,$zero,0x005B (91)
+   0x0011C2E4: 0000000C  syscall
+   0x0011C2E8: 03E00008  jr $ra
+   0x0011C2EC: 00000000  sll $zero,$zero,0
+   0x0011C2F0: 27BDFFC0  addiu $sp,$sp,0xFFC0 (-64)
+   0x0011C2F4: 3C021000  lui $v0,0x1000
+   0x0011C2F8: FFBF0030  .word 0xFFBF0030
+   0x0011C2FC: 34421810  ori $v0,$v0,0x1810 (6160)
+   0x0011C300: FFB20020  .word 0xFFB20020
+   0x0011C304: FFB10010  .word 0xFFB10010
+   0x0011C308: FFB00000  .word 0xFFB00000
+   0x0011C30C: 8C430000  lw $v1,0($v0)
+   0x0011C310: 30630100  andi $v1,$v1,0x0100 (256)
+   0x0011C314: 14600026  bne $v1,$zero,0x0011C3B0
+   0x0011C318: DFBF0030  .word 0xDFBF0030
+   0x0011C31C: 3C020044  lui $v0,0x0044
+   0x0011C320: 24120002  addiu $s2,$zero,0x0002 (2)
+   0x0011C324: 24509678  addiu $s0,$v0,0x9678 (-27016)
+   0x0011C328: 8C449678  lw $a0,-27016($v0)
+   0x0011C32C: 8E050004  lw $a1,4($s0)
+   0x0011C330: 0C0470A2  jal 0x0011C288
+   0x0011C334: 26110010  addiu $s1,$s0,0x0010 (16)
+   0x0011C338: 3C050044  lui $a1,0x0044
+   0x0011C33C: 3C048007  lui $a0,0x8007
+   0x0011C340: 24A58F10  addiu $a1,$a1,0x8F10 (-28912)
+   0x0011C344: 34846000  ori $a0,$a0,0x6000 (24576)
+   0x0011C348: 0C0470A6  jal 0x0011C298
+   0x0011C34C: 24060740  addiu $a2,$zero,0x0740 (1856)
+   0x0011C350: 3C050044  lui $a1,0x0044
+   0x0011C354: 3C040008  lui $a0,0x0008
+   0x0011C358: 24A59650  addiu $a1,$a1,0x9650 (-27056)
+   0x0011C35C: 34842000  ori $a0,$a0,0x2000 (8192)
+   0x0011C360: 0C0470A6  jal 0x0011C298
+   0x0011C364: 24060028  addiu $a2,$zero,0x0028 (40)
+   0x0011C368: 0C044C38  jal 0x001130E0
+
+=== MIPS window around 0x0011B410 ===
+   0x0011B350: 24040002  addiu $a0,$zero,0x0002 (2)
+   0x0011B354: 0200282D  .word 0x0200282D
+   0x0011B358: 0C044AC4  jal 0x00112B10
+   0x0011B35C: 24040003  addiu $a0,$zero,0x0003 (3)
+   0x0011B360: 0220102D  .word 0x0220102D
+   0x0011B364: DFBF0020  .word 0xDFBF0020
+   0x0011B368: DFB10010  .word 0xDFB10010
+   0x0011B36C: DFB00000  .word 0xDFB00000
+   0x0011B370: 03E00008  jr $ra
+   0x0011B374: 27BD0030  addiu $sp,$sp,0x0030 (48)
+   0x0011B378: 0080302D  .word 0x0080302D
+   0x0011B37C: 27BDFFE0  addiu $sp,$sp,0xFFE0 (-32)
+   0x0011B380: 24C4FFFF  addiu $a0,$a2,0xFFFF (-1)
+   0x0011B384: FFBF0010  .word 0xFFBF0010
+   0x0011B388: 2C82000D  sltiu $v0,$a0,0x000D (13)
+   0x0011B38C: 14400004  bne $v0,$zero,0x0011B3A0
+   0x0011B390: FFB00000  .word 0xFFB00000
+   0x0011B394: 3C02FFFF  lui $v0,0xFFFF
+   0x0011B398: 10000014  beq $zero,$zero,0x0011B3EC
+   0x0011B39C: 3442FFFF  ori $v0,$v0,0xFFFF (-1)
+   0x0011B3A0: 3C020044  lui $v0,0x0044
+   0x0011B3A4: 00061880  sll $v1,$a2,2
+   0x0011B3A8: 24428410  addiu $v0,$v0,0x8410 (-31728)
+   0x0011B3AC: 2C840003  sltiu $a0,$a0,0x0003 (3)
+   0x0011B3B0: 00621821  addu $v1,$v1,$v0
+   0x0011B3B4: 8C700000  lw $s0,0($v1)
+   0x0011B3B8: 10800007  beq $a0,$zero,0x0011B3D8
+   0x0011B3BC: AC650000  sw $a1,0($v1)
+   0x0011B3C0: 3C050012  lui $a1,0x0012
+   0x0011B3C4: 00C0202D  .word 0x00C0202D
+   0x0011B3C8: 0C044AC4  jal 0x00112B10
+   0x0011B3CC: 24A5BA80  addiu $a1,$a1,0xBA80 (-17792)
+   0x0011B3D0: 10000006  beq $zero,$zero,0x0011B3EC
+   0x0011B3D4: 0200102D  .word 0x0200102D
+   0x0011B3D8: 3C050012  lui $a1,0x0012
+   0x0011B3DC: 00C0202D  .word 0x00C0202D
+   0x0011B3E0: 0C044AC8  jal 0x00112B20
+   0x0011B3E4: 24A5BA80  addiu $a1,$a1,0xBA80 (-17792)
+   0x0011B3E8: 0200102D  .word 0x0200102D
+   0x0011B3EC: DFBF0010  .word 0xDFBF0010
+   0x0011B3F0: DFB00000  .word 0xDFB00000
+   0x0011B3F4: 03E00008  jr $ra
+   0x0011B3F8: 27BD0020  addiu $sp,$sp,0x0020 (32)
+   0x0011B3FC: 00000000  sll $zero,$zero,0
+   0x0011B400: 2403005A  addiu $v1,$zero,0x005A (90)
+   0x0011B404: 0000000C  syscall
+   0x0011B408: 03E00008  jr $ra
+   0x0011B40C: 00000000  sll $zero,$zero,0
+>> 0x0011B410: 00063082  srl $a2,$a2,2
+   0x0011B414: 10C0000A  beq $a2,$zero,0x0011B440
+   0x0011B418: 0000382D  .word 0x0000382D
+   0x0011B41C: 00000000  sll $zero,$zero,0
+   0x0011B420: 8CA30000  lw $v1,0($a1)
+   0x0011B424: 24E70001  addiu $a3,$a3,0x0001 (1)
+   0x0011B428: 24A50004  addiu $a1,$a1,0x0004 (4)
+   0x0011B42C: 00E6102B  sltu $v0,$a3,$a2
+   0x0011B430: AC830000  sw $v1,0($a0)
+   0x0011B434: 24840004  addiu $a0,$a0,0x0004 (4)
+   0x0011B438: 1440FFF9  bne $v0,$zero,0x0011B420
+   0x0011B43C: 00000000  sll $zero,$zero,0
+   0x0011B440: 03E00008  jr $ra
+   0x0011B444: 0000102D  .word 0x0000102D
+   0x0011B448: 2403005B  addiu $v1,$zero,0x005B (91)
+   0x0011B44C: 0000000C  syscall
+   0x0011B450: 03E00008  jr $ra
+   0x0011B454: 00000000  sll $zero,$zero,0
+   0x0011B458: 24030074  addiu $v1,$zero,0x0074 (116)
+   0x0011B45C: 0000000C  syscall
+   0x0011B460: 03E00008  jr $ra
+   0x0011B464: 00000000  sll $zero,$zero,0
+   0x0011B468: 27BDFFC0  addiu $sp,$sp,0xFFC0 (-64)
+   0x0011B46C: 3C020044  lui $v0,0x0044
+   0x0011B470: FFB20020  .word 0xFFB20020
+   0x0011B474: FFB10010  .word 0xFFB10010
+   0x0011B478: 24120003  addiu $s2,$zero,0x0003 (3)
+   0x0011B47C: FFB00000  .word 0xFFB00000
+   0x0011B480: FFBF0030  .word 0xFFBF0030
+   0x0011B484: 24508458  addiu $s0,$v0,0x8458 (-31656)
+   0x0011B488: 8C448458  lw $a0,-31656($v0)
+   0x0011B48C: 26110018  addiu $s1,$s0,0x0018 (24)
+   0x0011B490: 0C046D16  jal 0x0011B458
+   0x0011B494: 8E050004  lw $a1,4($s0)
+   0x0011B498: 3C050044  lui $a1,0x0044
+   0x0011B49C: 3C048007  lui $a0,0x8007
+   0x0011B4A0: 24060330  addiu $a2,$zero,0x0330 (816)
+   0x0011B4A4: 24A580D8  addiu $a1,$a1,0x80D8 (-32552)
+   0x0011B4A8: 0C046D00  jal 0x0011B400
+   0x0011B4AC: 34845000  ori $a0,$a0,0x5000 (20480)
+   0x0011B4B0: 0C044C38  jal 0x001130E0
+   0x0011B4B4: 0000202D  .word 0x0000202D
+   0x0011B4B8: 0C044C38  jal 0x001130E0
+   0x0011B4BC: 24040002  addiu $a0,$zero,0x0002 (2)
+   0x0011B4C0: 8E040008  lw $a0,8($s0)
+   0x0011B4C4: 0C046D16  jal 0x0011B458
+   0x0011B4C8: 8E05000C  lw $a1,12($s0)
+   0x0011B4CC: 8E040010  lw $a0,16($s0)
+   0x0011B4D0: 0C046D16  jal 0x0011B458
+
+=== MIPS window around 0x00438F10 ===
+   0x00438E50: 00000000  sll $zero,$zero,0
+   0x00438E54: 00000000  sll $zero,$zero,0
+   0x00438E58: 00000000  sll $zero,$zero,0
+   0x00438E5C: 00000000  sll $zero,$zero,0
+   0x00438E60: 00000000  sll $zero,$zero,0
+   0x00438E64: 00000000  sll $zero,$zero,0
+   0x00438E68: 00000000  sll $zero,$zero,0
+   0x00438E6C: 00000000  sll $zero,$zero,0
+   0x00438E70: 800125EC  lb $at,9708($zero)
+   0x00438E74: 800125F4  lb $at,9716($zero)
+   0x00438E78: 80004970  lb $zero,18800($zero)
+   0x00438E7C: 80004288  lb $zero,17032($zero)
+   0x00438E80: 800021B0  lb $zero,8624($zero)
+   0x00438E84: 80004E68  lb $zero,20072($zero)
+   0x00438E88: 80003F00  lb $zero,16128($zero)
+   0x00438E8C: 80003E00  lb $zero,15872($zero)
+   0x00438E90: 80017400  lb $at,29696($zero)
+   0x00438E94: 8000B8D0  lb $zero,-18224($zero)
+   0x00438E98: 8000B900  lb $zero,-18176($zero)
+   0x00438E9C: 8000B7A8  lb $zero,-18520($zero)
+   0x00438EA0: 8000B840  lb $zero,-18368($zero)
+   0x00438EA4: 8000AD68  lb $zero,-21144($zero)
+   0x00438EA8: 8000AA60  lb $zero,-21920($zero)
+   0x00438EAC: 8000A060  lb $zero,-24480($zero)
+   0x00438EB0: 80002A80  lb $zero,10880($zero)
+   0x00438EB4: 80002AC0  lb $zero,10944($zero)
+   0x00438EB8: 80005560  lb $zero,21856($zero)
+   0x00438EBC: 80012600  lb $at,9728($zero)
+   0x00438EC0: 80012608  lb $at,9736($zero)
+   0x00438EC4: 00000000  sll $zero,$zero,0
+   0x00438EC8: 0000004A  .word 0x0000004A
+   0x00438ECC: 80074138  lb $a3,16696($zero)
+   0x00438ED0: 0000004B  .word 0x0000004B
+   0x00438ED4: 80074088  lb $a3,16520($zero)
+   0x00438ED8: 0000006E  .word 0x0000006E
+   0x00438EDC: 80074350  lb $a3,17232($zero)
+   0x00438EE0: 0000006F  .word 0x0000006F
+   0x00438EE4: 800742A8  lb $a3,17064($zero)
+   0x00438EE8: FFFFC402  .word 0xFFFFC402
+   0x00438EEC: 80074498  lb $a3,17560($zero)
+   0x00438EF0: 0000005A  .word 0x0000005A
+   0x00438EF4: 0011BE88  jr $zero
+   0x00438EF8: 0000005B  .word 0x0000005B
+   0x00438EFC: 80074000  lb $a3,16384($zero)
+   0x00438F00: FFFFC402  .word 0xFFFFC402
+   0x00438F04: 00000000  sll $zero,$zero,0
+   0x00438F08: 0000005A  .word 0x0000005A
+   0x00438F0C: 0011BFF8  .word 0x0011BFF8
+>> 0x00438F10: 3C028007  lui $v0,0x8007
+   0x00438F14: 0000282D  .word 0x0000282D
+   0x00438F18: 24436710  addiu $v1,$v0,0x6710 (26384)
+   0x00438F1C: 00000000  sll $zero,$zero,0
+   0x00438F20: 8C620000  lw $v0,0($v1)
+   0x00438F24: 14820003  bne $a0,$v0,0x00438F34
+   0x00438F28: 24A50001  addiu $a1,$a1,0x0001 (1)
+   0x00438F2C: 03E00008  jr $ra
+   0x00438F30: 8C620004  lw $v0,4($v1)
+   0x00438F34: 2CA20006  sltiu $v0,$a1,0x0006 (6)
+   0x00438F38: 1440FFF9  bne $v0,$zero,0x00438F20
+   0x00438F3C: 24630008  addiu $v1,$v1,0x0008 (8)
+   0x00438F40: 03E00008  jr $ra
+   0x00438F44: 0000102D  .word 0x0000102D
+   0x00438F48: 00A4202A  slt $a0,$a1,$a0
+   0x00438F4C: 10800003  beq $a0,$zero,0x00438F5C
+   0x00438F50: 3C020001  lui $v0,0x0001
+   0x00438F54: 03E00008  jr $ra
+   0x00438F58: 00A21025  or $v0,$a1,$v0
+   0x00438F5C: 03E00008  jr $ra
+   0x00438F60: 00A0102D  .word 0x00A0102D
+   0x00438F64: 00000000  sll $zero,$zero,0
+   0x00438F68: 27BDFF80  addiu $sp,$sp,0xFF80 (-128)
+   0x00438F6C: FFB30030  .word 0xFFB30030
+   0x00438F70: 3C138007  lui $s3,0x8007
+   0x00438F74: FFB60060  .word 0xFFB60060
+   0x00438F78: FFB50050  .word 0xFFB50050
+   0x00438F7C: 0080B02D  .word 0x0080B02D
+   0x00438F80: FFB00000  .word 0xFFB00000
+   0x00438F84: 00A0A82D  .word 0x00A0A82D
+   0x00438F88: 8E626700  lw $v0,26368($s3)
+   0x00438F8C: 0000802D  .word 0x0000802D
+   0x00438F90: FFBF0070  .word 0xFFBF0070
+   0x00438F94: FFB40040  .word 0xFFB40040
+   0x00438F98: FFB20020  .word 0xFFB20020
+   0x00438F9C: 18400028  blez $v0,,0x00439040
+   0x00438FA0: FFB10010  .word 0xFFB10010
+   0x00438FA4: 3C148007  lui $s4,0x8007
+   0x00438FA8: 24120014  addiu $s2,$zero,0x0014 (20)
+   0x00438FAC: 00000000  sll $zero,$zero,0
+   0x00438FB0: 26916740  addiu $s1,$s4,0x6740 (26432)
+   0x00438FB4: 02121018  .word 0x02121018
+   0x00438FB8: 02C0202D  .word 0x02C0202D
+   0x00438FBC: 00511021  addu $v0,$v0,$s1
+   0x00438FC0: 0C01D80E  jal 0x00076038
+   0x00438FC4: 94450000  lhu $a1,0($v0)
+   0x00438FC8: 02A2102A  slt $v0,$s5,$v0
+   0x00438FCC: 10400018  beq $v0,$zero,0x00439030
+   0x00438FD0: 8E626700  lw $v0,26368($s3)
+
+=== MIPS window around 0x004380D8 ===
+   0x00438018: 00000000  sll $zero,$zero,0
+   0x0043801C: 00000000  sll $zero,$zero,0
+   0x00438020: 00000000  sll $zero,$zero,0
+   0x00438024: 00000000  sll $zero,$zero,0
+   0x00438028: FFFFFFFF  .word 0xFFFFFFFF
+   0x0043802C: FFFFFFFF  .word 0xFFFFFFFF
+   0x00438030: FFFFFFFF  .word 0xFFFFFFFF
+   0x00438034: FFFFFFFF  .word 0xFFFFFFFF
+   0x00438038: FFFFFFFF  .word 0xFFFFFFFF
+   0x0043803C: FFFFFFFF  .word 0xFFFFFFFF
+   0x00438040: FFFFFFFF  .word 0xFFFFFFFF
+   0x00438044: FFFFFFFF  .word 0xFFFFFFFF
+   0x00438048: FFFFFFFF  .word 0xFFFFFFFF
+   0x0043804C: FFFFFFFF  .word 0xFFFFFFFF
+   0x00438050: FFFFFFFF  .word 0xFFFFFFFF
+   0x00438054: FFFFFFFF  .word 0xFFFFFFFF
+   0x00438058: FFFFFFFF  .word 0xFFFFFFFF
+   0x0043805C: FFFFFFFF  .word 0xFFFFFFFF
+   0x00438060: FFFFFFFF  .word 0xFFFFFFFF
+   0x00438064: FFFFFFFF  .word 0xFFFFFFFF
+   0x00438068: FFFFFFFF  .word 0xFFFFFFFF
+   0x0043806C: FFFFFFFF  .word 0xFFFFFFFF
+   0x00438070: FFFFFFFF  .word 0xFFFFFFFF
+   0x00438074: FFFFFFFF  .word 0xFFFFFFFF
+   0x00438078: FFFFFFFF  .word 0xFFFFFFFF
+   0x0043807C: FFFFFFFF  .word 0xFFFFFFFF
+   0x00438080: FFFFFFFF  .word 0xFFFFFFFF
+   0x00438084: FFFFFFFF  .word 0xFFFFFFFF
+   0x00438088: FFFFFFFF  .word 0xFFFFFFFF
+   0x0043808C: FFFFFFFF  .word 0xFFFFFFFF
+   0x00438090: FFFFFFFF  .word 0xFFFFFFFF
+   0x00438094: FFFFFFFF  .word 0xFFFFFFFF
+   0x00438098: FFFFFFFF  .word 0xFFFFFFFF
+   0x0043809C: FFFFFFFF  .word 0xFFFFFFFF
+   0x004380A0: FFFFFFFF  .word 0xFFFFFFFF
+   0x004380A4: FFFFFFFF  .word 0xFFFFFFFF
+   0x004380A8: 00000000  sll $zero,$zero,0
+   0x004380AC: 00000000  sll $zero,$zero,0
+   0x004380B0: 00000000  sll $zero,$zero,0
+   0x004380B4: FFFFFFFF  .word 0xFFFFFFFF
+   0x004380B8: FFFFFFFF  .word 0xFFFFFFFF
+   0x004380BC: FFFFFFFF  .word 0xFFFFFFFF
+   0x004380C0: 004A8958  .word 0x004A8958
+   0x004380C4: 00000000  sll $zero,$zero,0
+   0x004380C8: FFFFFFFF  .word 0xFFFFFFFF
+   0x004380CC: 00000000  sll $zero,$zero,0
+   0x004380D0: FFFFFFFF  .word 0xFFFFFFFF
+   0x004380D4: 004A8960  .word 0x004A8960
+>> 0x004380D8: 3C028007  lui $v0,0x8007
+   0x004380DC: 0000282D  .word 0x0000282D
+   0x004380E0: 24435300  addiu $v1,$v0,0x5300 (21248)
+   0x004380E4: 00000000  sll $zero,$zero,0
+   0x004380E8: 8C620000  lw $v0,0($v1)
+   0x004380EC: 14820003  bne $a0,$v0,0x004380FC
+   0x004380F0: 24A50001  addiu $a1,$a1,0x0001 (1)
+   0x004380F4: 03E00008  jr $ra
+   0x004380F8: 8C620004  lw $v0,4($v1)
+   0x004380FC: 2CA20006  sltiu $v0,$a1,0x0006 (6)
+   0x00438100: 1440FFF9  bne $v0,$zero,0x004380E8
+   0x00438104: 24630008  addiu $v1,$v1,0x0008 (8)
+   0x00438108: 03E00008  jr $ra
+   0x0043810C: 0000102D  .word 0x0000102D
+   0x00438110: 00051602  srl $v0,$a1,24
+   0x00438114: 304300F0  andi $v1,$v0,0x00F0 (240)
+   0x00438118: 24020030  addiu $v0,$zero,0x0030 (48)
+   0x0043811C: 10620014  beq $v1,$v0,0x00438170
+   0x00438120: 2C620031  sltiu $v0,$v1,0x0031 (49)
+   0x00438124: 10400009  beq $v0,$zero,0x0043814C
+   0x00438128: 24020010  addiu $v0,$zero,0x0010 (16)
+   0x0043812C: 1062000E  beq $v1,$v0,0x00438168
+   0x00438130: 2C620011  sltiu $v0,$v1,0x0011 (17)
+   0x00438134: 1040000A  beq $v0,$zero,0x00438160
+   0x00438138: 24020020  addiu $v0,$zero,0x0020 (32)
+   0x0043813C: 1060000C  beq $v1,$zero,0x00438170
+   0x00438140: 2402FFFF  addiu $v0,$zero,0xFFFF (-1)
+   0x00438144: 10000014  beq $zero,$zero,0x00438198
+   0x00438148: 00000000  sll $zero,$zero,0
+   0x0043814C: 24020050  addiu $v0,$zero,0x0050 (80)
+   0x00438150: 10620005  beq $v1,$v0,0x00438168
+   0x00438154: 2C620051  sltiu $v0,$v1,0x0051 (81)
+   0x00438158: 10400003  beq $v0,$zero,0x00438168
+   0x0043815C: 24020040  addiu $v0,$zero,0x0040 (64)
+   0x00438160: 10620003  beq $v1,$v0,0x00438170
+   0x00438164: 00000000  sll $zero,$zero,0
+   0x00438168: 03E00008  jr $ra
+   0x0043816C: 2402FFFF  addiu $v0,$zero,0xFFFF (-1)
+   0x00438170: 40842800  .word 0x40842800
+   0x00438174: 40855000  .word 0x40855000
+   0x00438178: 40861000  .word 0x40861000
+   0x0043817C: 40871800  .word 0x40871800
+   0x00438180: 0000040F  .word 0x0000040F
+   0x00438184: 42000006  .word 0x42000006
+   0x00438188: 0000040F  .word 0x0000040F
+   0x0043818C: 42000008  .word 0x42000008
+   0x00438190: 0000040F  .word 0x0000040F
+   0x00438194: 40020000  .word 0x40020000
+   0x00438198: 03E00008  jr $ra
+
+=== MIPS window around 0x004B1600 ===
+   0x004B1540: 00435B40  sll $t3,$v1,13
+   0x004B1544: 00435CAC  .word 0x00435CAC
+   0x004B1548: 00435CDC  .word 0x00435CDC
+   0x004B154C: 00435D04  .word 0x00435D04
+   0x004B1550: 00435DB4  .word 0x00435DB4
+   0x004B1554: 00435E00  sll $t3,$v1,24
+   0x004B1558: 00435E2C  .word 0x00435E2C
+   0x004B155C: 00435E6C  .word 0x00435E6C
+   0x004B1560: 00435F80  sll $t3,$v1,30
+   0x004B1564: 0043682C  .word 0x0043682C
+   0x004B1568: 00436094  .word 0x00436094
+   0x004B156C: 004360FC  .word 0x004360FC
+   0x004B1570: 00436140  sll $t4,$v1,5
+   0x004B1574: 00436170  .word 0x00436170
+   0x004B1578: 004361B8  .word 0x004361B8
+   0x004B157C: 00436200  sll $t4,$v1,8
+   0x004B1580: 0043682C  .word 0x0043682C
+   0x004B1584: 00436440  sll $t4,$v1,17
+   0x004B1588: 004364F4  .word 0x004364F4
+   0x004B158C: 00436524  and $t4,$v0,$v1
+   0x004B1590: 00436594  .word 0x00436594
+   0x004B1594: 004365C8  jr $v0
+   0x004B1598: 004365EC  .word 0x004365EC
+   0x004B159C: 00436654  .word 0x00436654
+   0x004B15A0: 00436698  .word 0x00436698
+   0x004B15A4: 0043679C  .word 0x0043679C
+   0x004B15A8: 004367BC  .word 0x004367BC
+   0x004B15AC: 004367CC  syscall
+   0x004B15B0: 00000000  sll $zero,$zero,0
+   0x004B15B4: 00000000  sll $zero,$zero,0
+   0x004B15B8: 00000000  sll $zero,$zero,0
+   0x004B15BC: 00000000  sll $zero,$zero,0
+   0x004B15C0: 00000000  sll $zero,$zero,0
+   0x004B15C4: 00000000  sll $zero,$zero,0
+   0x004B15C8: 00000000  sll $zero,$zero,0
+   0x004B15CC: 00000000  sll $zero,$zero,0
+   0x004B15D0: 00000000  sll $zero,$zero,0
+   0x004B15D4: 00000000  sll $zero,$zero,0
+   0x004B15D8: 00000000  sll $zero,$zero,0
+   0x004B15DC: 00000000  sll $zero,$zero,0
+   0x004B15E0: 00000000  sll $zero,$zero,0
+   0x004B15E4: 00000000  sll $zero,$zero,0
+   0x004B15E8: 00000000  sll $zero,$zero,0
+   0x004B15EC: 00000000  sll $zero,$zero,0
+   0x004B15F0: 00000000  sll $zero,$zero,0
+   0x004B15F4: 00000000  sll $zero,$zero,0
+   0x004B15F8: 00000000  sll $zero,$zero,0
+   0x004B15FC: 00000000  sll $zero,$zero,0
+>> 0x004B1600: 3C04004C  lui $a0,0x004C
+   0x004B1604: 0804B5C4  j 0x0012D710
+   0x004B1608: 2484B700  addiu $a0,$a0,0xB700 (-18688)
+   0x004B160C: 00000000  sll $zero,$zero,0
+   0x004B1610: 8383E314  lb $v1,-7404($gp)
+   0x004B1614: 14600002  bne $v1,$zero,0x004B1620
+   0x004B1618: 24030001  addiu $v1,$zero,0x0001 (1)
+   0x004B161C: A383E314  sb $v1,-7404($gp)
+   0x004B1620: 03E00008  jr $ra
+   0x004B1624: 00000000  sll $zero,$zero,0
+   0x004B1628: 00000000  sll $zero,$zero,0
+   0x004B162C: 00000000  sll $zero,$zero,0
+   0x004B1630: 27BDFFF0  addiu $sp,$sp,0xFFF0 (-16)
+   0x004B1634: 3C04004C  lui $a0,0x004C
+   0x004B1638: 3C050013  lui $a1,0x0013
+   0x004B163C: 3C060013  lui $a2,0x0013
+   0x004B1640: FFBF0000  .word 0xFFBF0000
+   0x004B1644: 24842840  addiu $a0,$a0,0x2840 (10304)
+   0x004B1648: 24A5BD90  addiu $a1,$a1,0xBD90 (-17008)
+   0x004B164C: 24C6BD10  addiu $a2,$a2,0xBD10 (-17136)
+   0x004B1650: 24070028  addiu $a3,$zero,0x0028 (40)
+   0x004B1654: 0C048CF4  jal 0x001233D0
+   0x004B1658: 240801C2  addiu $t0,$zero,0x01C2 (450)
+   0x004B165C: 3C04004C  lui $a0,0x004C
+   0x004B1660: 3C050013  lui $a1,0x0013
+   0x004B1664: 24846E90  addiu $a0,$a0,0x6E90 (28304)
+   0x004B1668: 24A5A430  addiu $a1,$a1,0xA430 (-23504)
+   0x004B166C: 0000302D  .word 0x0000302D
+   0x004B1670: 24070020  addiu $a3,$zero,0x0020 (32)
+   0x004B1674: 0C048CF4  jal 0x001233D0
+   0x004B1678: 24080023  addiu $t0,$zero,0x0023 (35)
+   0x004B167C: 3C01004C  lui $at,0x004C
+   0x004B1680: AC207320  sw $zero,29472($at)
+   0x004B1684: DFBF0000  .word 0xDFBF0000
+   0x004B1688: 03E00008  jr $ra
+   0x004B168C: 27BD0010  addiu $sp,$sp,0x0010 (16)
+   0x004B1690: 27BDFFF0  addiu $sp,$sp,0xFFF0 (-16)
+   0x004B1694: 3C04004D  lui $a0,0x004D
+   0x004B1698: 3C050014  lui $a1,0x0014
+   0x004B169C: FFBF0000  .word 0xFFBF0000
+   0x004B16A0: 24849960  addiu $a0,$a0,0x9960 (-26272)
+   0x004B16A4: 24A594D0  addiu $a1,$a1,0x94D0 (-27440)
+   0x004B16A8: 0000302D  .word 0x0000302D
+   0x004B16AC: 24070034  addiu $a3,$zero,0x0034 (52)
+   0x004B16B0: 0C048CF4  jal 0x001233D0
+   0x004B16B4: 24080030  addiu $t0,$zero,0x0030 (48)
+   0x004B16B8: 3C04004D  lui $a0,0x004D
+   0x004B16BC: 3C050014  lui $a1,0x0014
+   0x004B16C0: 2484A320  addiu $a0,$a0,0xA320 (-23776)
+
+=== MIPS window around 0x00346020 ===
+   0x00345F60: 0000302D  .word 0x0000302D
+   0x00345F64: 0040282D  .word 0x0040282D
+   0x00345F68: 04A30012  .word 0x04A30012
+   0x00345F6C: 8E220024  lw $v0,36($s1)
+   0x00345F70: 8EE26CD0  lw $v0,27856($s7)
+   0x00345F74: 18400003  blez $v0,,0x00345F84
+   0x00345F78: 8EA66D14  lw $a2,27924($s5)
+   0x00345F7C: 0C0453C0  jal 0x00114F00
+   0x00345F80: 26C4D238  addiu $a0,$s6,0xD238 (-11720)
+   0x00345F84: 3C020010  lui $v0,0x0010
+   0x00345F88: 2403FFFF  addiu $v1,$zero,0xFFFF (-1)
+   0x00345F8C: 00000000  sll $zero,$zero,0
+   0x00345F90: 2442FFFF  addiu $v0,$v0,0xFFFF (-1)
+   0x00345F94: 00000000  sll $zero,$zero,0
+   0x00345F98: 00000000  sll $zero,$zero,0
+   0x00345F9C: 00000000  sll $zero,$zero,0
+   0x00345FA0: 00000000  sll $zero,$zero,0
+   0x00345FA4: 1443FFFA  bne $v0,$v1,0x00345F90
+   0x00345FA8: 00000000  sll $zero,$zero,0
+   0x00345FAC: 1000FFE8  beq $zero,$zero,0x00345F50
+   0x00345FB0: 00000000  sll $zero,$zero,0
+   0x00345FB4: 10400015  beq $v0,$zero,0x0034600C
+   0x00345FB8: 0240202D  .word 0x0240202D
+   0x00345FBC: AE136000  sw $s3,24576($s0)
+   0x00345FC0: AE806D10  sw $zero,27920($s4)
+   0x00345FC4: 0C04557E  jal 0x001155F8
+   0x00345FC8: 24050004  addiu $a1,$zero,0x0004 (4)
+   0x00345FCC: 27D07EC0  addiu $s0,$fp,0x7EC0 (32448)
+   0x00345FD0: 0220202D  .word 0x0220202D
+   0x00345FD4: 0240382D  .word 0x0240382D
+   0x00345FD8: AFA00000  sw $zero,0($sp)
+   0x00345FDC: 0000282D  .word 0x0000282D
+   0x00345FE0: 0000302D  .word 0x0000302D
+   0x00345FE4: 24080004  addiu $t0,$zero,0x0004 (4)
+   0x00345FE8: 0200482D  .word 0x0200482D
+   0x00345FEC: 240A0010  addiu $t2,$zero,0x0010 (16)
+   0x00345FF0: 0C0457EE  jal 0x00115FB8
+   0x00345FF4: 0000582D  .word 0x0000582D
+   0x00345FF8: 04410010  .word 0x04410010
+   0x00345FFC: 3C020044  lui $v0,0x0044
+   0x00346000: AC406CE4  sw $zero,27876($v0)
+   0x00346004: 1000004C  beq $zero,$zero,0x00346138
+   0x00346008: 0000102D  .word 0x0000102D
+   0x0034600C: 3C020010  lui $v0,0x0010
+   0x00346010: 2403FFFF  addiu $v1,$zero,0xFFFF (-1)
+   0x00346014: 00000000  sll $zero,$zero,0
+   0x00346018: 2442FFFF  addiu $v0,$v0,0xFFFF (-1)
+   0x0034601C: 00000000  sll $zero,$zero,0
+>> 0x00346020: 00000000  sll $zero,$zero,0
+   0x00346024: 00000000  sll $zero,$zero,0
+   0x00346028: 00000000  sll $zero,$zero,0
+   0x0034602C: 1443FFFA  bne $v0,$v1,0x00346018
+   0x00346030: 00000000  sll $zero,$zero,0
+   0x00346034: 1000FFC6  beq $zero,$zero,0x00345F50
+   0x00346038: 00000000  sll $zero,$zero,0
+   0x0034603C: 3C052000  lui $a1,0x2000
+   0x00346040: 2602000C  addiu $v0,$s0,0x000C (12)
+   0x00346044: 00451025  or $v0,$v0,$a1
+   0x00346048: 26030004  addiu $v1,$s0,0x0004 (4)
+   0x0034604C: 26040008  addiu $a0,$s0,0x0008 (8)
+   0x00346050: 8C460000  lw $a2,0($v0)
+   0x00346054: 00852025  or $a0,$a0,$a1
+   0x00346058: 00651825  or $v1,$v1,$a1
+   0x0034605C: 8C650000  lw $a1,0($v1)
+   0x00346060: 24100001  addiu $s0,$zero,0x0001 (1)
+   0x00346064: 240200FF  addiu $v0,$zero,0x00FF (255)
+   0x00346068: 10C20016  beq $a2,$v0,0x003460C4
+   0x0034606C: 8C840000  lw $a0,0($a0)
+   0x00346070: 240200FE  addiu $v0,$zero,0x00FE (254)
+   0x00346074: 14C20004  bne $a2,$v0,0x00346088
+   0x00346078: 2406FFFF  addiu $a2,$zero,0xFFFF (-1)
+   0x0034607C: 3C020044  lui $v0,0x0044
+   0x00346080: 10000010  beq $zero,$zero,0x003460C4
+   0x00346084: AC506CD0  sw $s0,27856($v0)
+   0x00346088: 24A200FF  addiu $v0,$a1,0x00FF (255)
+   0x0034608C: 00C5182A  slt $v1,$a2,$a1
+   0x00346090: 00A3100B  .word 0x00A3100B
+   0x00346094: 00021203  sra $v0,$v0,8
+   0x00346098: 28420002  slti $v0,$v0,0x0002 (2)
+   0x0034609C: 54400009  .word 0x54400009
+   0x003460A0: 24100002  addiu $s0,$zero,0x0002 (2)
+   0x003460A4: 00C4182A  slt $v1,$a2,$a0
+   0x003460A8: 248200FF  addiu $v0,$a0,0x00FF (255)
+   0x003460AC: 0083100B  .word 0x0083100B
+   0x003460B0: 00021203  sra $v0,$v0,8
+   0x003460B4: 28420002  slti $v0,$v0,0x0002 (2)
+   0x003460B8: 10400003  beq $v0,$zero,0x003460C8
+   0x003460BC: 3C040044  lui $a0,0x0044
+   0x003460C0: 24100002  addiu $s0,$zero,0x0002 (2)
+   0x003460C4: 3C040044  lui $a0,0x0044
+   0x003460C8: AC806CE4  sw $zero,27876($a0)
+   0x003460CC: 06600015  .word 0x06600015
+   0x003460D0: 2A620002  slti $v0,$s3,0x0002 (2)
+   0x003460D4: 14400013  bne $v0,$zero,0x00346124
+   0x003460D8: 24020005  addiu $v0,$zero,0x0005 (5)
+   0x003460DC: 16620011  bne $s3,$v0,0x00346124
+   0x003460E0: 3C020044  lui $v0,0x0044
+
+=== MIPS window around 0x80076000 ===
+0x80075F40: <not file-backed>
+0x80075F44: <not file-backed>
+0x80075F48: <not file-backed>
+0x80075F4C: <not file-backed>
+0x80075F50: <not file-backed>
+0x80075F54: <not file-backed>
+0x80075F58: <not file-backed>
+0x80075F5C: <not file-backed>
+0x80075F60: <not file-backed>
+0x80075F64: <not file-backed>
+0x80075F68: <not file-backed>
+0x80075F6C: <not file-backed>
+0x80075F70: <not file-backed>
+0x80075F74: <not file-backed>
+0x80075F78: <not file-backed>
+0x80075F7C: <not file-backed>
+0x80075F80: <not file-backed>
+0x80075F84: <not file-backed>
+0x80075F88: <not file-backed>
+0x80075F8C: <not file-backed>
+0x80075F90: <not file-backed>
+0x80075F94: <not file-backed>
+0x80075F98: <not file-backed>
+0x80075F9C: <not file-backed>
+0x80075FA0: <not file-backed>
+0x80075FA4: <not file-backed>
+0x80075FA8: <not file-backed>
+0x80075FAC: <not file-backed>
+0x80075FB0: <not file-backed>
+0x80075FB4: <not file-backed>
+0x80075FB8: <not file-backed>
+0x80075FBC: <not file-backed>
+0x80075FC0: <not file-backed>
+0x80075FC4: <not file-backed>
+0x80075FC8: <not file-backed>
+0x80075FCC: <not file-backed>
+0x80075FD0: <not file-backed>
+0x80075FD4: <not file-backed>
+0x80075FD8: <not file-backed>
+0x80075FDC: <not file-backed>
+0x80075FE0: <not file-backed>
+0x80075FE4: <not file-backed>
+0x80075FE8: <not file-backed>
+0x80075FEC: <not file-backed>
+0x80075FF0: <not file-backed>
+0x80075FF4: <not file-backed>
+0x80075FF8: <not file-backed>
+0x80075FFC: <not file-backed>
+0x80076000: <not file-backed>
+0x80076004: <not file-backed>
+0x80076008: <not file-backed>
+0x8007600C: <not file-backed>
+0x80076010: <not file-backed>
+0x80076014: <not file-backed>
+0x80076018: <not file-backed>
+0x8007601C: <not file-backed>
+0x80076020: <not file-backed>
+0x80076024: <not file-backed>
+0x80076028: <not file-backed>
+0x8007602C: <not file-backed>
+0x80076030: <not file-backed>
+0x80076034: <not file-backed>
+0x80076038: <not file-backed>
+0x8007603C: <not file-backed>
+0x80076040: <not file-backed>
+0x80076044: <not file-backed>
+0x80076048: <not file-backed>
+0x8007604C: <not file-backed>
+0x80076050: <not file-backed>
+0x80076054: <not file-backed>
+0x80076058: <not file-backed>
+0x8007605C: <not file-backed>
+0x80076060: <not file-backed>
+0x80076064: <not file-backed>
+0x80076068: <not file-backed>
+0x8007606C: <not file-backed>
+0x80076070: <not file-backed>
+0x80076074: <not file-backed>
+0x80076078: <not file-backed>
+0x8007607C: <not file-backed>
+0x80076080: <not file-backed>
+0x80076084: <not file-backed>
+0x80076088: <not file-backed>
+0x8007608C: <not file-backed>
+0x80076090: <not file-backed>
+0x80076094: <not file-backed>
+0x80076098: <not file-backed>
+0x8007609C: <not file-backed>
+0x800760A0: <not file-backed>
+0x800760A4: <not file-backed>
+0x800760A8: <not file-backed>
+0x800760AC: <not file-backed>
+0x800760B0: <not file-backed>
+0x800760B4: <not file-backed>
+0x800760B8: <not file-backed>
+0x800760BC: <not file-backed>
+0x800760C0: <not file-backed>
+
+=== MIPS window around 0x80075000 ===
+0x80074F40: <not file-backed>
+0x80074F44: <not file-backed>
+0x80074F48: <not file-backed>
+0x80074F4C: <not file-backed>
+0x80074F50: <not file-backed>
+0x80074F54: <not file-backed>
+0x80074F58: <not file-backed>
+0x80074F5C: <not file-backed>
+0x80074F60: <not file-backed>
+0x80074F64: <not file-backed>
+0x80074F68: <not file-backed>
+0x80074F6C: <not file-backed>
+0x80074F70: <not file-backed>
+0x80074F74: <not file-backed>
+0x80074F78: <not file-backed>
+0x80074F7C: <not file-backed>
+0x80074F80: <not file-backed>
+0x80074F84: <not file-backed>
+0x80074F88: <not file-backed>
+0x80074F8C: <not file-backed>
+0x80074F90: <not file-backed>
+0x80074F94: <not file-backed>
+0x80074F98: <not file-backed>
+0x80074F9C: <not file-backed>
+0x80074FA0: <not file-backed>
+0x80074FA4: <not file-backed>
+0x80074FA8: <not file-backed>
+0x80074FAC: <not file-backed>
+0x80074FB0: <not file-backed>
+0x80074FB4: <not file-backed>
+0x80074FB8: <not file-backed>
+0x80074FBC: <not file-backed>
+0x80074FC0: <not file-backed>
+0x80074FC4: <not file-backed>
+0x80074FC8: <not file-backed>
+0x80074FCC: <not file-backed>
+0x80074FD0: <not file-backed>
+0x80074FD4: <not file-backed>
+0x80074FD8: <not file-backed>
+0x80074FDC: <not file-backed>
+0x80074FE0: <not file-backed>
+0x80074FE4: <not file-backed>
+0x80074FE8: <not file-backed>
+0x80074FEC: <not file-backed>
+0x80074FF0: <not file-backed>
+0x80074FF4: <not file-backed>
+0x80074FF8: <not file-backed>
+0x80074FFC: <not file-backed>
+0x80075000: <not file-backed>
+0x80075004: <not file-backed>
+0x80075008: <not file-backed>
+0x8007500C: <not file-backed>
+0x80075010: <not file-backed>
+0x80075014: <not file-backed>
+0x80075018: <not file-backed>
+0x8007501C: <not file-backed>
+0x80075020: <not file-backed>
+0x80075024: <not file-backed>
+0x80075028: <not file-backed>
+0x8007502C: <not file-backed>
+0x80075030: <not file-backed>
+0x80075034: <not file-backed>
+0x80075038: <not file-backed>
+0x8007503C: <not file-backed>
+0x80075040: <not file-backed>
+0x80075044: <not file-backed>
+0x80075048: <not file-backed>
+0x8007504C: <not file-backed>
+0x80075050: <not file-backed>
+0x80075054: <not file-backed>
+0x80075058: <not file-backed>
+0x8007505C: <not file-backed>
+0x80075060: <not file-backed>
+0x80075064: <not file-backed>
+0x80075068: <not file-backed>
+0x8007506C: <not file-backed>
+0x80075070: <not file-backed>
+0x80075074: <not file-backed>
+0x80075078: <not file-backed>
+0x8007507C: <not file-backed>
+0x80075080: <not file-backed>
+0x80075084: <not file-backed>
+0x80075088: <not file-backed>
+0x8007508C: <not file-backed>
+0x80075090: <not file-backed>
+0x80075094: <not file-backed>
+0x80075098: <not file-backed>
+0x8007509C: <not file-backed>
+0x800750A0: <not file-backed>
+0x800750A4: <not file-backed>
+0x800750A8: <not file-backed>
+0x800750AC: <not file-backed>
+0x800750B0: <not file-backed>
+0x800750B4: <not file-backed>
+0x800750B8: <not file-backed>
+0x800750BC: <not file-backed>
+0x800750C0: <not file-backed>
 \n=== Direct callers of the FindAddress syscall wrapper ===
 JAL caller at 0x0011BD6C
 
