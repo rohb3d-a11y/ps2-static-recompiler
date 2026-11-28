@@ -105,7 +105,7 @@ jobs:
           python3 tools/disassemble_iopboot.py ps2_bios.bin --module IOPBOOT | tee iopboot-rom-disasm.txt
           python3 tools/dump_iop_boot_config.py ps2_bios.bin --extract-module LOADCORE --output /tmp/loadcore.elf >/dev/null
           objdump -h /tmp/loadcore.elf > loadcore-sections.txt
-          objdump -D -M no-aliases -m mips:4000 -EL --adjust-vma=0x30 --start-address=0x100 --stop-address=0x600 /tmp/loadcore.elf > loadcore-boot-disasm.txt
+          objdump -D -M no-aliases -m mips:3000 -EL --adjust-vma=0x30 --start-address=0x100 --stop-address=0x600 /tmp/loadcore.elf > loadcore-boot-disasm.txt
           objdump -s --adjust-vma=0x30 --start-address=0x1C60 --stop-address=0x1CD0 /tmp/loadcore.elf > loadcore-module-manager-data.txt
 
       - name: Run full PS2 regression suite
