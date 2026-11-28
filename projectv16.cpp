@@ -3105,8 +3105,8 @@ void hw_write(u32 a, u64 v, int size) {
     }
     if (p >= EE_DMA_D_STAT && p < EE_DMA_D_STAT + 4u) {
         u32 written = (u32)mmio_lane_value(p, size, v);
-        g_ee_d_stat &= ~(written & 0x000003FFu); /* Channel status bits: write-one-to-clear. */
-        g_ee_d_stat ^= (written & 0x03FF0000u); /* Channel masks toggle when written as one. */
+        g_ee_d_stat &= ~(written & 0x0000E3FFu); /* Channel, stall, MFIFO and BUSERR flags are W1C. */
+        g_ee_d_stat ^= (written & 0x63FF0000u); /* Channel, stall and MFIFO masks toggle on write-one. */
         return;
     }
     if (p >= SIF_EE_REG_BASE && p <= SIF_EE_REG_BASE + SIF_REG_BD6) {
@@ -3411,6 +3411,8 @@ static void ps2_ee_sif_dma_service(void) {
             if (!ps2_mem_span(g_ee_sif1.madr, bytes, &source)) {
                 g_ee_sif1.error = 1;
                 g_ee_sif1.active = 0;
+                g_ee_sif1.chcr &= ~EE_DMA_STR;
+                g_ee_d_stat |= (1u << 15); /* EE DMAC BUSERR. */
                 if (g_iop_trace)
                     fprintf(stderr, "[ee:sif-dma-error] channel=SIF1 direction=EE-to-IOP madr=%08X bytes=%u qwc=%08X fifo=%u\n",
                         g_ee_sif1.madr, bytes, g_ee_sif1.qwc,
@@ -3438,6 +3440,8 @@ static void ps2_ee_sif_dma_service(void) {
             if (!ps2_mem_span(g_ee_sif0.madr, bytes, &destination)) {
                 g_ee_sif0.error = 1;
                 g_ee_sif0.active = 0;
+                g_ee_sif0.chcr &= ~EE_DMA_STR;
+                g_ee_d_stat |= (1u << 15); /* EE DMAC BUSERR. */
                 if (g_iop_trace)
                     fprintf(stderr, "[ee:sif-dma-error] channel=SIF0 direction=IOP-to-EE madr=%08X bytes=%u qwc=%08X fifo=%u\n",
                         g_ee_sif0.madr, bytes, g_ee_sif0.qwc,
