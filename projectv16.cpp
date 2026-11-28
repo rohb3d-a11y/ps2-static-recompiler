@@ -3556,8 +3556,8 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
                         const unsigned rs = (instruction >> 21) & 31u;
                         const unsigned rt = (instruction >> 16) & 31u;
                         const unsigned imm = instruction & 0xFFFFu;
-                        const u32 effective = g_iop_cpu.r[rs] +
-                            (u32)(int32_t)(int16_t)imm;
+                        const u32 signed_imm = (imm & 0x8000u) ? (imm | 0xFFFF0000u) : imm;
+                        const u32 effective = g_iop_cpu.r[rs] + signed_imm;
                         fprintf(stderr,
                             "[iop:exception] phase=%s code=%u pc=%08X instr=%08X op=%02X rs=%u rt=%u imm=%04X base=%08X ea=%08X rtval=%08X epc=%08X cause=%08X status=%08X badvaddr=%08X vector=%08X delay=%u\n",
                             phase ? phase : "run", code, pc, instruction, op, rs, rt, imm,
