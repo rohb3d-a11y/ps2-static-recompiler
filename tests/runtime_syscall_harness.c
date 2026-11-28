@@ -136,6 +136,5 @@ int main(void) {
         call_nr(&c, 19, 5u, handler_id);
         if ((s32)c.r[2].lo != 0) return 48;
     }
-    }
     return 0;
 }
