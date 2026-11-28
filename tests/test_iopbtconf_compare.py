@@ -57,15 +57,16 @@ class IopBootConfigComparisonTests(unittest.TestCase):
 
     def test_scpH77001_iopbtconf_payload_is_234_bytes_without_nul(self) -> None:
         payload = (
-            b"@800\\nSYSMEM\\nLOADCORE\\nEXCEPMAN\\nINTRMANP\\nINTRMANI\\n"
-            b"SSBUSC\\nDMACMAN\\nTIMEMANP\\nTIMEMANI\\nSYSCLIB\\nHEAPLIB\\n"
-            b"EECONF\\nTHREADMAN\\nVBLANK\\nIOMAN\\nMODLOAD\\nROMDRV\\n"
-            b"STDIO\\nSIFMAN\\nIGREETING\\nSIFCMD\\nREBOOT\\nLOADFILE\\n"
-            b"CDVDMAN\\nCDVDFSV\\nSIFINIT\\nFILEIO\\nSECRMAN\\nEESYNC\\n"
+            b"@800\nSYSMEM\nLOADCORE\nEXCEPMAN\nINTRMANP\nINTRMANI\n"
+            b"SSBUSC\nDMACMAN\nTIMEMANP\nTIMEMANI\nSYSCLIB\nHEAPLIB\n"
+            b"EECONF\nTHREADMAN\nVBLANK\nIOMAN\nMODLOAD\nROMDRV\n"
+            b"STDIO\nSIFMAN\nIGREETING\nSIFCMD\nREBOOT\nLOADFILE\n"
+            b"CDVDMAN\nCDVDFSV\nSIFINIT\nFILEIO\nSECRMAN\nEESYNC\n"
         )
-        # Exact payload reconstructed from the SCPH-77001 ROMDIR dump.\n        self.assertEqual(len(payload), 234)
-        self.assertEqual(payload[-1:], b"\\n")\n        self.assertEqual(payload.count(b"\\n"), 30)
-        self.assertNotIn(b"\\x00", payload)
+        self.assertEqual(len(payload), 234)
+        self.assertEqual(payload[-1:], b"\n")
+        self.assertEqual(payload.count(b"\n"), 30)
+        self.assertNotIn(b"\x00", payload)
         self.assertEqual(len(payload.splitlines()), 30)
         self.assertEqual(sum(line[:1].isupper() for line in payload.splitlines()), 29)
         ram = bytearray(0x40000)
