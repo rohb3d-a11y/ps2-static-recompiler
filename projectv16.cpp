@@ -3835,9 +3835,9 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
         memcpy(&word4_before_instruction, g_sif.iop_ram + 0x04u,
                sizeof(word4_before_instruction));
         if (g_iop_trace) memcpy(pre_regs, g_iop_cpu.r, sizeof(pre_regs));
-        /* The BIOS clears and builds its low-memory boot workspace before
-           entering IOPBOOT. Stage the real ROM config only when the IOPBOOT
-           handoff pointer has been installed and the 0x124 wait is reached. */
+        /* This headless path HLEs only the EE-side ROM-to-IOP config copy:
+           wait until the BIOS-built low-memory boot-config pointer is present,
+           then copy the exact ROMDIR payload before IOPBOOT scans the text. */
         if (!g_iop_boot_config_staged && g_iop_cpu.pc == 0x00000124u) {
             u32 config_pointer = 0u;
             memcpy(&config_pointer, g_sif.iop_ram + 0x54u, sizeof(config_pointer));
