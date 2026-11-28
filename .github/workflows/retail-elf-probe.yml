@@ -115,7 +115,7 @@ jobs:
             -o /tmp/iop_bios_probe
           set +e
           timeout --signal=TERM --kill-after=5s 120s \
-            /tmp/iop_bios_probe ps2_bios.bin 1000000 \
+            /tmp/iop_bios_probe ps2_bios.bin 10000000 \
             2>&1 | tee iop-bios-trace.log
           probe_status=${PIPESTATUS[0]}
           echo "IOP BIOS probe exit: ${probe_status}"
