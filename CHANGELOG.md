@@ -218,3 +218,10 @@
 - Extended the EE IOP-RAM aperture and FindAddress indexing to all four 2 MiB mirror windows.
 - Corrected SIF legacy MSFLAG/SMFLAG reads so they stay coherent with hardware register values written by EE and IOP.
 - Added IOP CPU, SIF DMA, and FindAddress regression tests for mirror aliases and SIF flag synchronization.
+
+
+## v16.31-dev — actual EE/IOP interleaving and IOP boot diagnostics
+
+- Generated EE instructions now call the runtime tick when either the EE budget is active or IOP is initialized.
+- The runtime tick advances eight IOP instructions per 64 EE instructions (8:1 clock ratio), including when the EE instruction budget is disabled.
+- Interleaved IOP batches no longer emit per-batch summary logs. Pre/post phases report SMFLAG/MSFLAG and dump the IOP PC window plus key registers for boot-loop diagnosis.

@@ -941,7 +941,7 @@ static std::string gen_function(
             out.push_back("/* branch in delay slot not supported at " + hex32(item.pc + 4u) + " */");
             return;
         }
-        out.push_back("if (g_ee_instruction_budget && !ps2_runtime_instruction_tick(c, " + hex32(item.pc + 4u) + "u)) return;");
+        out.push_back("if ((g_ee_instruction_budget || g_iop_initialized) && !ps2_runtime_instruction_tick(c, " + hex32(item.pc + 4u) + "u)) return;");
         out.push_back("c->pc = " + hex32(item.pc + 4u) + "u; ps2_runtime_set_pc(" + hex32(item.pc + 4u) + "u);");
         emit_or_unimpl(item.dsw, item.pc + 4u, out);
     };
@@ -1023,7 +1023,7 @@ static std::string gen_function(
             std::snprintf(lbl, sizeof(lbl), "L_%08X:;", it.pc);
             oss << lbl << "\n";
         }
-        oss << "    if (g_ee_instruction_budget && !ps2_runtime_instruction_tick(c, " << hex32(it.pc) << "u)) return;\n";
+        oss << "    if ((g_ee_instruction_budget || g_iop_initialized) && !ps2_runtime_instruction_tick(c, " << hex32(it.pc) << "u)) return;\n";
         if (loop_labels.count(it.pc))
             oss << "    if (!ps2_runtime_loop_tick(c, " << hex32(it.pc) << "u)) return;\n";
         oss << "    c->pc = " << hex32(it.pc) << "u; ps2_runtime_set_pc(" << hex32(it.pc) << "u);\n";
@@ -1111,7 +1111,7 @@ static std::string gen_function(
             std::snprintf(slot_label, sizeof(slot_label), "L_%08X:;", slot_pc);
             std::snprintf(next_label, sizeof(next_label), "L_%08X;", next_pc);
             oss << slot_label << "\n";
-            oss << "    if (g_ee_instruction_budget && !ps2_runtime_instruction_tick(c, " << hex32(slot_pc) << "u)) return;\n";
+            oss << "    if ((g_ee_instruction_budget || g_iop_initialized) && !ps2_runtime_instruction_tick(c, " << hex32(slot_pc) << "u)) return;\n";
             if (loop_labels.count(slot_pc))
                 oss << "    if (!ps2_runtime_loop_tick(c, " << hex32(slot_pc) << "u)) return;\n";
             oss << "    c->pc = " << hex32(slot_pc) << "u; ps2_runtime_set_pc(" << hex32(slot_pc) << "u);\n";
@@ -1744,6 +1744,7 @@ static u8* g_iop_bios = NULL;
 static size_t g_iop_bios_size = 0u;
 static int g_iop_initialized = 0;
 static int g_iop_trace = 0;
+static u32 g_iop_scheduler_accumulator = 0u;
 static IOPIrxRegistry g_iop_exports;
 static IOPElfImage g_iop_modules[IOP_IRX_MAX_MODULES];
 static u32 g_iop_module_count = 0u;
@@ -1859,7 +1860,19 @@ int ps2_runtime_loop_tick(Ctx* c, u32 pc) {
 int ps2_runtime_instruction_tick(Ctx* c, u32 pc) {
     (void)c;
     if (g_exit_requested) return 0;
-    if (g_ee_instruction_budget == 0u) return 1;
+
+    /* EE:IOP clocks are 294.912:36.864 MHz (8:1). The generated EE code
+       calls this hook even when the EE instruction budget is disabled if IOP
+       is active. Advance eight IOP instructions per 64 EE instructions. */
+    if (g_iop_initialized && ++g_iop_scheduler_accumulator >= 64u) {
+        g_iop_scheduler_accumulator = 0u;
+        (void)ps2_iop_run_steps(8u, "interleaved");
+    }
+
+    if (g_ee_instruction_budget == 0u) {
+        g_guest_pc = pc;
+        return 1;
+    }
     if (g_ee_instruction_count >= g_ee_instruction_budget) {
         fprintf(stderr, "[ps2] EE instruction budget exhausted at pc=%08X instructions=%llu\\n",
                 pc, (unsigned long long)g_ee_instruction_count);
@@ -3370,11 +3383,31 @@ int ps2_iop_boot(const char* bios_path) {
     dma_bus.raise_irq = ps2_iop_dma_raise_irq;
     iop_dma_init(&g_iop_dma, &g_sif, &dma_bus);
     g_iop_initialized = 1;
+    g_iop_scheduler_accumulator = 0u;
     fprintf(stderr, "[iop] BIOS loaded: %zu bytes, reset PC=%08X\\n",
             g_iop_bios_size, g_iop_cpu.pc);
     return 0;
 }
 
+static void ps2_iop_dump_pc_state(const char* phase) {
+    const u32 bus_pc = g_iop_cpu.pc & 0x1FFFFFFFu;
+    if (bus_pc >= 0x00800000u) return;
+    const u32 pc_offset = bus_pc & (SIF_IOP_RAM_SIZE - 1u);
+    const u32 start = (pc_offset >= 0x20u ? pc_offset - 0x20u : 0u) & ~3u;
+    const u32 end = (start + 0x60u < SIF_IOP_RAM_SIZE) ? start + 0x60u : SIF_IOP_RAM_SIZE;
+    fprintf(stderr,
+        "[iop:pc-state] phase=%s pc=%08X next=%08X sp=%08X fp=%08X ra=%08X v0=%08X a0=%08X a1=%08X SMFLAG=%08X MSFLAG=%08X\\n",
+        phase ? phase : "run", g_iop_cpu.pc, g_iop_cpu.next_pc,
+        g_iop_cpu.r[29], g_iop_cpu.r[30], g_iop_cpu.r[31],
+        g_iop_cpu.r[2], g_iop_cpu.r[4], g_iop_cpu.r[5],
+        sif_get_reg(&g_sif, SIF_LEGACY_REG_SMFLAG),
+        sif_get_reg(&g_sif, SIF_LEGACY_REG_MSFLAG));
+    for (u32 offset = start; offset < end; offset += 4u) {
+        u32 word = 0u;
+        memcpy(&word, g_sif.iop_ram + offset, sizeof(word));
+        fprintf(stderr, "[iop:code] %08X: %08X\\n", offset, word);
+    }
+}
 u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
     u64 executed = 0u;
     u32 exceptions = 0u;
@@ -3388,15 +3421,15 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
         if (result == IOP_STEP_OK) continue;
         if (result == IOP_STEP_EXCEPTION) {
             ++exceptions;
-            if (g_iop_trace || g_iop_cpu.last_exception == 6u || g_iop_cpu.last_exception == 7u) {
+            if (g_iop_trace ||
+                ((!phase || strcmp(phase, "interleaved") != 0) &&
+                 (g_iop_cpu.last_exception == 6u || g_iop_cpu.last_exception == 7u) &&
+                 exceptions <= 8u)) {
                 fprintf(stderr, "[iop:exception] phase=%s code=%u pc=%08X instr=%08X epc=%08X cause=%08X status=%08X badvaddr=%08X vector=%08X\\n",
                     phase ? phase : "run", g_iop_cpu.last_exception, pc,
                     g_iop_cpu.last_instruction, g_iop_cpu.cp0[14], g_iop_cpu.cp0[13],
                     g_iop_cpu.cp0[12], g_iop_cpu.last_bad_vaddr, g_iop_cpu.pc);
             }
-            /* Exceptions transfer control to the CPU exception vector. Let the
-               BIOS handler execute; stopping on the first bus/address fault
-               prevents it from recovering from its own hardware probes. */
             if (exceptions >= 128u) {
                 fprintf(stderr, "[iop] stopping after %u exceptions phase=%s pc=%08X\\n",
                     exceptions, phase ? phase : "run", g_iop_cpu.pc);
@@ -3408,9 +3441,18 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
             (unsigned)result, phase ? phase : "run", pc, g_iop_cpu.last_instruction);
         break;
     }
-    fprintf(stderr, "[iop] phase=%s executed=%llu exceptions=%u pc=%08X next=%08X cycles=%u\\n",
-        phase ? phase : "run", (unsigned long long)executed, exceptions,
-        g_iop_cpu.pc, g_iop_cpu.next_pc, g_iop_cpu.cycles);
+    if (!phase || strcmp(phase, "interleaved") != 0) {
+        fprintf(stderr, "[iop] phase=%s executed=%llu exceptions=%u pc=%08X next=%08X cycles=%u\\n",
+            phase ? phase : "run", (unsigned long long)executed, exceptions,
+            g_iop_cpu.pc, g_iop_cpu.next_pc, g_iop_cpu.cycles);
+        fprintf(stderr, "[iop:sif] phase=%s SMFLAG=%08X MSFLAG=%08X raw-sm=%08X raw-ms=%08X\\n",
+            phase ? phase : "run",
+            sif_get_reg(&g_sif, SIF_LEGACY_REG_SMFLAG),
+            sif_get_reg(&g_sif, SIF_LEGACY_REG_MSFLAG),
+            sif_read_iop_reg(&g_sif, SIF_IOP_REG_BASE + SIF_REG_SMFLAG),
+            sif_read_iop_reg(&g_sif, SIF_IOP_REG_BASE + SIF_REG_MSFLAG));
+        ps2_iop_dump_pc_state(phase);
+    }
     return executed;
 }
 
