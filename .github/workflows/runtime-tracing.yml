@@ -6,7 +6,6 @@ on:
       - "projectv16.cpp"
       - "tests/test_runtime_tracing.py"
       - "tests/sif_dma_runtime_harness.c"
-      - "tests/sif_dma_runtime_harness.c"
       - "vu0_micro/sif.c"
       - "vu0_micro/sif.h"
       - "vu0_micro/iop_cpu.c"
@@ -18,6 +17,7 @@ on:
     paths:
       - "projectv16.cpp"
       - "tests/test_runtime_tracing.py"
+      - "tests/sif_dma_runtime_harness.c"
       - "vu0_micro/sif.c"
       - "vu0_micro/sif.h"
       - "vu0_micro/iop_cpu.c"
