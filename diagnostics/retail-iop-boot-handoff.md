@@ -113,6 +113,12 @@ The test adapter now performs the same post-write EE SIF service step as the rea
 
 An additional EE DMA fault-path test now verifies that an invalid EE source address clears CHCR.STR, sets D_STAT.BUSERR (bit 15), and that the BUSERR flag is write-one-to-clear.
 
+## DICR2 acknowledgement test correction
+
+The SIF0 DICR2 flag check initially failed after the harness acknowledged the earlier SIF1 completion by writing only bit 27. DICR2 mask bits 16-21 are ordinary read/write fields, while completion flags 24-29 are W1C. A full-width write of only bit 27 therefore also writes zeros to the mask fields and disables the SIF0/SIF1 completion masks. The harness now preserves mask bits 18 and 19 while acknowledging bits 27 and 26, matching the register's mixed-field semantics. This was a test setup issue, not evidence of a DICR2 implementation defect.
+
+The IOP SIF DMA standalone harness is now included in tests/run_tests.py under ASan/UBSan, so SIF0 chain/TTE, FIFO-full resume, SIF1 receive/resume and DICR2 completion are part of the full regression gate.
+
 ## Exact evidence required for the next fix
 
 Use the next successful retail workflow artifact to capture:
