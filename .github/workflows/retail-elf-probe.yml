@@ -14,6 +14,7 @@ on:
       - tests/sif_harness.c
       - tests/test_runtime_tracing.py
       - tools/dump_mips_window.py
+      - tools/dump_iop_boot_config.py
       - tests/test_runtime_tracing.py
       - tests/run_tests.py
       - tests/runtime_harness.c
@@ -57,6 +58,11 @@ jobs:
       - name: Validate retail ELF
         run: |
           python3 tools/validate_ps2_inputs.py --elf SLUS_205.52 --json elf-report.json
+
+      - name: Inspect BIOS ROMDIR and IOPBTCONF
+        if: hashFiles('scph77001-us.bin') != ''
+        run: |
+          python3 tools/dump_iop_boot_config.py scph77001-us.bin | tee iop-bios-romdir.txt
 
       - name: Disassemble FindAddress caller window
         run: |
@@ -113,6 +119,7 @@ jobs:
             elf-report.json
             retail-elf-trace.log
             retail-findaddress-disasm.txt
+            iop-bios-romdir.txt
           if-no-files-found: warn
           retention-days: 3
 
