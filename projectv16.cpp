@@ -3730,6 +3730,32 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
                 ++iop_boot_helper_trace;
             }
         }
+        /* Trace the IOPBOOT module-selection loop separately. The retail
+           probe currently reaches 0x568 after staging SYSMEM; capture the
+           compared pointers and stack state instead of assuming this is SIF. */
+        if (g_iop_trace && pc >= 0x00000450u && pc <= 0x000005A0u) {
+            static u32 iop_boot_window_trace = 0u;
+            if (iop_boot_window_trace < 256u) {
+                u32 s0_word = 0u, stack58 = 0u;
+                const u32 s0_phys = pre_regs[16] & 0x1FFFFFFFu;
+                const u32 stack_phys = (pre_regs[29] + 0x58u) & 0x1FFFFFFFu;
+                if (s0_phys <= sizeof(g_sif.iop_ram) - 4u)
+                    memcpy(&s0_word, g_sif.iop_ram + s0_phys, sizeof(s0_word));
+                if (stack_phys <= sizeof(g_sif.iop_ram) - 4u)
+                    memcpy(&stack58, g_sif.iop_ram + stack_phys, sizeof(stack58));
+                fprintf(stderr,
+                    "[iop:boot-window] n=%u pc=%08X ins=%08X next=%08X "
+                    "v0=%08X v1=%08X a0=%08X a1=%08X a2=%08X a3=%08X "
+                    "s0=%08X s1=%08X s2=%08X s3=%08X sp=%08X ra=%08X "
+                    "mem-s0=%08X stack58=%08X\\n",
+                    iop_boot_window_trace++, pc, g_iop_cpu.last_instruction,
+                    g_iop_cpu.next_pc, g_iop_cpu.r[2], g_iop_cpu.r[3],
+                    g_iop_cpu.r[4], g_iop_cpu.r[5], g_iop_cpu.r[6],
+                    g_iop_cpu.r[7], pre_regs[16], pre_regs[17], pre_regs[18],
+                    pre_regs[19], pre_regs[29], g_iop_cpu.r[31],
+                    s0_word, stack58);
+            }
+        }
         if (g_iop_trace && pc >= 0x00000600u && pc < 0x00000D00u &&
             g_iop_boot_loop_trace < 128u) {
             const u32 ins = g_iop_cpu.last_instruction;
