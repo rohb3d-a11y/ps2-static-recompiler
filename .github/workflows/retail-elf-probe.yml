@@ -10,6 +10,8 @@ on:
       - vu0_micro/sif.c
       - vu0_micro/iop_cpu.c
       - vu0_micro/iop_cpu.h
+      - vu0_micro/iop_elf.c
+      - vu0_micro/iop_elf.h
       - tests/iop_cpu_harness.c
       - tests/sif_harness.c
       - tests/test_runtime_tracing.py
