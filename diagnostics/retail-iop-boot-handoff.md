@@ -70,6 +70,19 @@ The comparison reports an exact match or the first differing byte and its guest 
 
 Synthetic tests cover raw CR/LF/NUL preservation, exact-match comparison, first-mismatch reporting, and out-of-range RAM dump rejection. They are now part of `tests/run_tests.py`; execution on the current branch has not yet been confirmed.
 
+## Bounded IOP data-read tracing now implemented
+
+The IOP CPU exposes `iop_cpu_set_memory_read_trace()`. It filters successful guest data-loads by normalized physical IOP address, uses an exclusive end bound, and enforces a caller-supplied event cap. Each callback receives:
+
+- guest PC and original virtual/effective address,
+- normalized physical address,
+- access width and raw bus value (before LB/LH sign extension),
+- a pointer to the pre-retirement GPR snapshot.
+
+The GPR snapshot is intentionally captured before the load destination retires, so it preserves the R3000A load-delay view. The caller can identify the current text pointer and end-boundary registers from the disassembly without hard-coding guessed register numbers into the CPU core. The trace count resets on CPU reset; tracing is disabled by default.
+
+The IOP CPU harness now tests KSEG0 alias normalization, byte values, pointer/end GPR snapshots, the strict event cap, and trace-budget reset. This is a CPU-level instrumentation regression, not yet a captured retail BIOS trace. The retail runner has not yet been wired to configure this callback or emit a RAM dump.
+
 ## Required instrumentation and tests
 
 Add a bounded IOP memory-read trace for the scan address range. It must report the guest PC, virtual/effective address, normalized physical address, width, returned byte and current pointer/end values. Keep it disabled by default and cap the number of emitted events.
