@@ -2714,7 +2714,7 @@ void hw_write(u32 a, u64 v, int size) {
         memcpy(mem, &v, (size_t)size);
         const uintptr_t dst = (uintptr_t)mem, ram_begin = (uintptr_t)ps2_ram;
         if (dst >= ram_begin && dst + (uintptr_t)size <= ram_begin + PS2_RAM_SIZE)
-            ps2_ram_write_mark();
+            ps2_ram_write_mark((u32)(dst - ram_begin), (size_t)size);
         return;
     }
     u32 p = PS2_PHYS(a);
@@ -3003,7 +3003,7 @@ static void ps2_ee_sif_dma_service(void) {
             if (sif_ee_receive(&g_sif, destination, bytes) != SIF_OK) break;
             const uintptr_t dst = (uintptr_t)destination, ram_begin = (uintptr_t)ps2_ram;
             if (dst >= ram_begin && dst + bytes <= ram_begin + PS2_RAM_SIZE)
-                ps2_ram_write_mark();
+                ps2_ram_write_mark((u32)(dst - ram_begin), bytes);
             g_ee_sif0.madr += bytes;
             g_ee_sif0.qwc -= words;
             iop_dma_service(&g_iop_dma);
@@ -3361,10 +3361,9 @@ int main(int argc, char** argv) {
     fprintf(stderr, "[ps2] run finished: unimplemented=%u unmapped-mmio=%u strict=%d syscalls=%u exceptions=%u traced-mmio=%u\\n",
             g_unimpl_count, g_hw_unmapped_count, g_strict_mode,
             g_syscall_count, g_exception_count, g_mmio_trace_count);
-    fprintf(stderr, "[ps2] findaddress-index builds=%llu hits=%llu generation=%llu\\n",
+    fprintf(stderr, "[ps2] findaddress-index builds=%llu hits=%llu\\n",
             (unsigned long long)g_findaddress_cache_builds,
-            (unsigned long long)g_findaddress_cache_hits,
-            (unsigned long long)g_ps2_ram_write_generation);
+            (unsigned long long)g_findaddress_cache_hits);
     ps2_trace_mmio_hotspots();
     free(g_iop_bios);
     g_iop_bios = NULL;
