@@ -3721,6 +3721,15 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
         if (!g_iop_boot_config_staged && g_iop_cpu.pc == 0x00000124u) {
             u32 config_pointer = 0u;
             memcpy(&config_pointer, g_sif.iop_ram + 0x54u, sizeof(config_pointer));
+            if (g_iop_trace) {
+                fprintf(stderr, "[iop:boot-lowmem-before-stage] sp=%08X", g_iop_cpu.r[29]);
+                for (u32 offset = 0u; offset < 0x20u; offset += 4u) {
+                    u32 word = 0u;
+                    memcpy(&word, g_sif.iop_ram + offset, sizeof(word));
+                    fprintf(stderr, " m%02X=%08X", offset, word);
+                }
+                fputc('\\n', stderr);
+            }
             if (config_pointer == 0x00020020u)
                 g_iop_boot_config_staged = ps2_iop_stage_boot_config();
         }
@@ -3798,7 +3807,7 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
                 const u32 bus_physical = ea & 0x1FFFFFFFu;
                 const u32 ram_offset = bus_physical < 0x00800000u
                     ? bus_physical & (SIF_IOP_RAM_SIZE - 1u) : 0xFFFFFFFFu;
-                if (ram_offset == 0x58u || ram_offset == 0x1CC0u) {
+                if (ram_offset <= 0x1Cu || ram_offset == 0x58u || ram_offset == 0x1CC0u) {
                     static u64 watched_store_count = 0u;
                     ++watched_store_count;
                     /* The BIOS wait loop repeatedly writes the same two words.
