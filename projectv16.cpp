@@ -2075,8 +2075,10 @@ static int ps2_mem_span(u32 addr, u32 bytes, u8** out) {
         return 1;
     }
     u32 phys = PS2_PHYS(addr);
-    if (phys >= 0x1C000000u && (u64)phys + bytes <= 0x1C200000u) {
-        *out = g_sif.iop_ram + (phys - 0x1C000000u);
+    if (phys >= 0x1C000000u && (u64)phys + bytes <= 0x1C800000u) {
+        const u32 offset = (phys - 0x1C000000u) & (u32)(sizeof(g_sif.iop_ram) - 1u);
+        if ((u64)offset + bytes > sizeof(g_sif.iop_ram)) return 0;
+        *out = g_sif.iop_ram + offset;
         return 1;
     }
     if ((u64)phys + bytes > PS2_RAM_SIZE) return 0;
@@ -2425,6 +2427,9 @@ u32 ps2_find_address(u32 start, u32 end, u32 target) {
            through KSEG0/KSEG1, including the syscall table at physical 0x11F80. */
         { 0x00100000ull, 0x02000000ull, 0x00100000u, FIND_RAM },
         { 0x1C000000ull, 0x1C200000ull, 0x00000000u, FIND_IOP_RAM },
+        { 0x1C200000ull, 0x1C400000ull, 0x00000000u, FIND_IOP_RAM },
+        { 0x1C400000ull, 0x1C600000ull, 0x00000000u, FIND_IOP_RAM },
+        { 0x1C600000ull, 0x1C800000ull, 0x00000000u, FIND_IOP_RAM },
         { 0x20100000ull, 0x22000000ull, 0x00100000u, FIND_RAM },
         { 0x30100000ull, 0x32000000ull, 0x00100000u, FIND_RAM },
         { 0x70000000ull, 0x70004000ull, 0x00000000u, FIND_SPR },
