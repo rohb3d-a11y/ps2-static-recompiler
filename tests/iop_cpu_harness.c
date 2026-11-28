@@ -270,12 +270,30 @@ static void test_bios_reset_vector_alias(void) {
     assert(cpu.r[8] == 42u);
 }
 
+static void test_iop_reset_cp0_and_boot_exception_vector(void) {
+    uint8_t ram[IOP_RAM_DEFAULT_SIZE] = {0};
+    uint8_t bios[0x184] = {0};
+    IOPCPU cpu;
+    const uint32_t handler = 0x2408002Au; /* addiu t0,zero,42 */
+    memcpy(bios + 0x180u, &handler, sizeof(handler));
+    iop_cpu_init(&cpu, ram, sizeof(ram), bios, sizeof(bios), NULL);
+    assert(cpu.cp0[12] == 0x10900000u);
+    assert(cpu.cp0[15] == 0x0000001Fu);
+    put32(ram, 0x1000u, 0x0000000Cu); /* syscall */
+    iop_cpu_set_pc(&cpu, 0x1000u);
+    assert(iop_cpu_step(&cpu) == IOP_STEP_EXCEPTION);
+    assert(cpu.pc == IOP_BEV_EXCEPTION_VECTOR);
+    assert(iop_cpu_step(&cpu) == IOP_STEP_OK);
+    assert(cpu.r[8] == 42u);
+}
+
 static void test_exception_in_delay_slot(void) {
     uint8_t ram[IOP_RAM_DEFAULT_SIZE] = {0};
     IOPCPU cpu;
     put32(ram, 0x1000u, 0x10000001u); /* beq zero,zero,+1 */
     put32(ram, 0x1004u, 0x0000000Cu); /* syscall in branch delay slot */
     iop_cpu_init(&cpu, ram, sizeof(ram), NULL, 0u, NULL);
+    cpu.cp0[12] &= ~(1u << 22); /* Force the normal RAM exception vector. */
     iop_cpu_set_pc(&cpu, 0x1000u);
     assert(iop_cpu_step(&cpu) == IOP_STEP_OK);
     assert(iop_cpu_step(&cpu) == IOP_STEP_EXCEPTION);
@@ -464,6 +482,7 @@ int main(void) {
     test_iop_instruction_vs_data_bus_errors();
     test_iop_ram_end_is_unmapped();
     test_bios_reset_vector_alias();
+    test_iop_reset_cp0_and_boot_exception_vector();
     test_exception_in_delay_slot();
     test_signed_overflow_exception();
     test_sif_control_register_fixed_bits();
