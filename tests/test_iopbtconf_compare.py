@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pathlib
-import struct
 import sys
 import tempfile
 import unittest
@@ -50,6 +49,10 @@ class IopBootConfigComparisonTests(unittest.TestCase):
         self.assertEqual(extracted.count(b"\r"), 1)
         self.assertEqual(extracted.count(b"\n"), 2)
         self.assertEqual(extracted[-1], 0)
+
+    def test_missing_romdir_module_is_not_confused_with_corrupt_payload(self) -> None:
+        with self.assertRaises(KeyError):
+            module_payload([], b"", "IOPBTCONF")
 
     def test_exact_runtime_match_includes_final_nul(self) -> None:
         payload = b"Module_Manager\r\nSIFMAN\x00"
