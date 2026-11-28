@@ -1764,7 +1764,25 @@ static u32 g_main_stack_base = 0;
 static u32 g_main_stack_pointer = 0;
 static u32 g_heap_base = 0;
 static u32 g_heap_limit = 0x01F00000u;
-static u32 g_syscall_handlers[256];
+/* PS2SDK EE kernel syscall table: KSEG0 0x80011F80 -> EE RAM offset 0x00011F80.
+   Keep registrations guest-visible so FindAddress and guest-side kernel patches
+   observe the same words that syscall dispatch consumes. */
+#define PS2_KERNEL_SYSCALL_TABLE_PHYS 0x00011F80u
+#define PS2_KERNEL_SYSCALL_SLOTS 256u
+static u32 ps2_syscall_handler_get(u32 n) {
+    u32 handler = 0u;
+    if (n < PS2_KERNEL_SYSCALL_SLOTS) {
+        memcpy(&handler, ps2_ram + PS2_KERNEL_SYSCALL_TABLE_PHYS + (size_t)n * sizeof(handler), sizeof(handler));
+    }
+    return handler;
+}
+static void ps2_syscall_handler_set(u32 n, u32 handler) {
+    if (n < PS2_KERNEL_SYSCALL_SLOTS) {
+        const u32 offset = PS2_KERNEL_SYSCALL_TABLE_PHYS + n * (u32)sizeof(handler);
+        memcpy(ps2_ram + offset, &handler, sizeof(handler));
+        ps2_ram_write_mark(offset, sizeof(handler));
+    }
+}
 static int g_trace_syscalls = 0, g_trace_exceptions = 0, g_trace_mmio = 0;
 static u32 g_guest_pc = 0;
 static u64 g_ee_loop_count = 0, g_ee_loop_budget = 0;
@@ -2365,9 +2383,11 @@ u32 ps2_find_address(u32 start, u32 end, u32 target) {
 
     enum { FIND_RAM, FIND_IOP_RAM, FIND_SPR };
     static const struct { u64 begin, end; u32 phys_begin; int kind; } regions[] = {
-        { 0x00000000ull, 0x02000000ull, 0x00000000u, FIND_RAM },
+        /* Kernel low memory is excluded from user/KUSEG aliases but remains visible
+           through KSEG0/KSEG1, including the syscall table at physical 0x11F80. */
+        { 0x00100000ull, 0x02000000ull, 0x00100000u, FIND_RAM },
         { 0x1C000000ull, 0x1C200000ull, 0x00000000u, FIND_IOP_RAM },
-        { 0x20000000ull, 0x22000000ull, 0x00000000u, FIND_RAM },
+        { 0x20100000ull, 0x22000000ull, 0x00100000u, FIND_RAM },
         { 0x30100000ull, 0x32000000ull, 0x00100000u, FIND_RAM },
         { 0x70000000ull, 0x70004000ull, 0x00000000u, FIND_SPR },
         { 0x80000000ull, 0x82000000ull, 0x00000000u, FIND_RAM },
@@ -2501,11 +2521,14 @@ void ps2_syscall(Ctx* c) {
 
     /* SetSyscall handlers are guest function pointers. Dispatch before built-ins,
        except for syscall 0x74 itself so a guest cannot recurse during registration. */
-    if (n != 0x74u && n < 256u && g_syscall_handlers[n] != 0u) {
-        ps2_call(c, g_syscall_handlers[n]);
-        c->pc = syscall_pc;
-        ps2_trace_syscall(c, nr, n, "exit");
-        return;
+    if (n != 0x74u && n < PS2_KERNEL_SYSCALL_SLOTS) {
+        const u32 guest_handler = ps2_syscall_handler_get(n);
+        if (guest_handler != 0u) {
+            ps2_call(c, guest_handler);
+            c->pc = syscall_pc;
+            ps2_trace_syscall(c, nr, n, "exit");
+            return;
+        }
     }
 
     switch (n) {
@@ -2564,8 +2587,8 @@ void ps2_syscall(Ctx* c) {
     case 100: /* FlushCache (0x64) */
         result = 0; break;
     case 116: /* SetSyscall(syscall_number, handler) */
-        if (a0 >= 256u) result = -22;
-        else { g_syscall_handlers[a0] = a1; result = 0; }
+        if (a0 >= PS2_KERNEL_SYSCALL_SLOTS) result = -22;
+        else { ps2_syscall_handler_set(a0, a1); result = 0; }
         break;
     case 131: { /* FindAddress: a0=start, a1=end, a2=word to find; return matching address or 0 */
         const u32 target = (u32)c->r[6].lo;
