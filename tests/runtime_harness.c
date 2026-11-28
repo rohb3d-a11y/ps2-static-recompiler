@@ -25,6 +25,20 @@ int main(void) {
     hw_write(0x1000A011u, 0xABu, 1);
     if (hw_read(0x1000A010u, 4) != 0x0000AB00u) return 16;
 
+    /* EE INTC: GS VBLANK raises IRQ2; STAT is W1C and MASK writes toggle bits. */
+    {
+        const unsigned before = ps2_runtime_get_unmapped_count();
+        for (unsigned i = 0; i < 64u; ++i) (void)hw_read(0x12001000u, 4);
+        if ((hw_read(0x1000F000u, 4) & 4u) == 0u) return 64;
+        hw_write(0x1000F000u, 4u, 4);
+        if ((hw_read(0x1000F000u, 4) & 4u) != 0u) return 65;
+        hw_write(0x1000F010u, 4u, 4);
+        if (hw_read(0x1000F010u, 4) != 4u) return 66;
+        hw_write(0x1000F010u, 4u, 4);
+        if (hw_read(0x1000F010u, 4) != 0u) return 67;
+        if (ps2_runtime_get_unmapped_count() != before) return 68;
+    }
+
     /* Scratchpad overrun must be contained, not access outside 16 KiB. */
     hw_write(0x70003FFCu, 0x1122334455667788ull, 8);
     if (hw_read(0x70003FFCu, 8) != 0) return 12;

@@ -63,6 +63,8 @@ def main() -> int:
             raise SystemExit("syscall trace omitted the correct guest PC or syscall number")
         if "syscalls=1" not in syscall_run.stdout:
             raise SystemExit("runtime summary did not count the syscall")
+        if "ra=00000000" not in syscall_run.stdout:
+            raise SystemExit("syscall trace omitted the guest return address")
 
         # FindAddress scans through virtual memory aliases but compares the stored
         # 32-bit word exactly. The table at 0x00100040 contains 0x0011BC90;

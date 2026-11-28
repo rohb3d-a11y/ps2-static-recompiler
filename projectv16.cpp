@@ -1764,6 +1764,7 @@ static u32 g_unimpl_count = 0;
 static u32 g_next_tid = 1;
 static u32 g_current_tid = 1;
 static u32 g_intc_mask = 0, g_dmac_mask = 0;
+static u32 g_ee_intc_stat = 0u, g_ee_intc_mask = 0u;
 static u32 g_main_stack_base = 0;
 static u32 g_main_stack_pointer = 0;
 static u32 g_heap_base = 0;
@@ -1936,10 +1937,10 @@ static void ps2_trace_syscall(Ctx* c, s32 nr, u32 id, const char* phase) {
         return;
     }
     fprintf(stderr,
-            "[trace:syscall] #%u %s pc=%08X nr=%d id=%u a0=%08X a1=%08X a2=%08X a3=%08X v0=%08X tid=%u\n",
+            "[trace:syscall] #%u %s pc=%08X nr=%d id=%u a0=%08X a1=%08X a2=%08X a3=%08X v0=%08X tid=%u ra=%08X\n",
             g_syscall_count, phase, c->pc, nr, id,
             (u32)c->r[4].lo, (u32)c->r[5].lo, (u32)c->r[6].lo,
-            (u32)c->r[7].lo, (u32)c->r[2].lo, g_current_tid);
+            (u32)c->r[7].lo, (u32)c->r[2].lo, g_current_tid, (u32)c->r[31].lo);
 }
 
 static void ps2_trace_find_address(Ctx* c, u32 start, u32 end, u32 target, u32 result) {
@@ -2634,7 +2635,7 @@ void ps2_syscall(Ctx* c) {
     case 62: /* EndOfHeap */
         result = (s32)g_heap_limit; break;
     case 1: /* ResetEE */
-        g_intc_mask = 0; g_dmac_mask = 0; result = 0; break;
+        g_intc_mask = 0; g_dmac_mask = 0; g_ee_intc_stat = 0u; g_ee_intc_mask = 0u; result = 0; break;
     case 2: /* SetGsCrt */
         result = 0; break;
     case 4: /* KExit */
@@ -2886,6 +2887,8 @@ static void hw_shadow_write(u32 addr, int size, u64 value) {
 #define EE_DMA_D6_TADR 0x1000C430u
 #define EE_DMA_D_CTRL  0x1000E000u
 #define EE_DMA_D_STAT  0x1000E010u
+#define EE_INTC_STAT   0x1000F000u
+#define EE_INTC_MASK   0x1000F010u
 #define EE_DMA_STR     0x00000100u
 static u32 ps2_ee_sif_dma_read(u32 address, int size, u32 base);
 static void ps2_ee_sif_dma_write(u32 address, u64 value, int size, u32 base);
@@ -2918,6 +2921,10 @@ u64 hw_read(u32 a, int size) {
     }
     if (ps2_mem_span(a, (u32)size, &mem)) { memcpy(&v, mem, (size_t)size); return v; }
     u32 p = PS2_PHYS(a);
+    if (p >= EE_INTC_STAT && p < EE_INTC_STAT + 4u)
+        return mmio_read32_part(EE_INTC_STAT, p, size, g_ee_intc_stat);
+    if (p >= EE_INTC_MASK && p < EE_INTC_MASK + 4u)
+        return mmio_read32_part(EE_INTC_MASK, p, size, g_ee_intc_mask);
     if (p >= EE_DMA_D5_CHCR && p <= EE_DMA_D5_TADR + 4u)
         return ps2_ee_sif_dma_read(p, size, EE_DMA_D5_CHCR);
     if (p >= EE_DMA_D6_CHCR && p <= EE_DMA_D6_TADR + 4u)
@@ -2990,6 +2997,16 @@ void hw_write(u32 a, u64 v, int size) {
         return;
     }
     u32 p = PS2_PHYS(a);
+    if (p >= EE_INTC_STAT && p < EE_INTC_STAT + 4u) {
+        const u32 written = (u32)mmio_lane_value(p, size, v);
+        g_ee_intc_stat &= ~written; /* INTC_STAT is write-one-to-clear. */
+        return;
+    }
+    if (p >= EE_INTC_MASK && p < EE_INTC_MASK + 4u) {
+        const u32 written = (u32)mmio_lane_value(p, size, v);
+        g_ee_intc_mask ^= written; /* INTC_MASK bits toggle when written as one. */
+        return;
+    }
     if (p >= EE_DMA_D5_CHCR && p <= EE_DMA_D5_TADR + 4u) {
         ps2_ee_sif_dma_write(p, v, size, EE_DMA_D5_CHCR);
         return;
@@ -3569,7 +3586,7 @@ u16 ps2_pad_read(u32 port) { return gs_pad_read(port); }
 #ifdef PS2_NO_GS
 void gs_init(void) {}
 void gs_gif_write(const R128* q) { (void)q; }
-void gs_vsync(void) {}
+void gs_vsync(void) { g_ee_intc_stat |= (1u << 2); }
 void gs_shutdown(void) {}
 u16 gs_pad_read(u32 port) { (void)port; return 0xFFFFu; }
 #endif
@@ -3942,6 +3959,7 @@ extern "C" void gs_init(void) {
 }
 
 extern "C" void gs_vsync(void) {
+    g_ee_intc_stat |= (1u << 2); /* VBLANK-start raises EE INTC IRQ2. */
     if (!g_ctx || !g_sc || !g_rtv) return;
     MSG msg;
     while (PeekMessageA(&msg, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageA(&msg); }

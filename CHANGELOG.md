@@ -1,3 +1,10 @@
+## v16.34-dev — EE INTC status and VBLANK
+
+- Implemented EE INTC_STAT (write-one-to-clear) and INTC_MASK (write-one-to-toggle) at 0x1000F000/0x1000F010 instead of the generic unmapped-MMIO shadow.
+- GS VBLANK service raises INTC IRQ2; ResetEE clears EE INTC state.
+- Added runtime regression coverage for VBLANK, INTC_STAT acknowledgement, INTC_MASK toggling, and zero unmapped accesses.
+- Extended syscall traces with the guest return address to identify the caller of repeated SIF syscalls.
+
 ## v16.33-dev — trace IOP SIF readiness handshake
 
 - Added bounded IOP-side SIF register read/write tracing, including the executing IOP PC and live SMFLAG/MSFLAG values.
