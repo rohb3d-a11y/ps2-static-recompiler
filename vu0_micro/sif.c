@@ -180,8 +180,9 @@ SIFResult sif_submit_dma(SIFState *state,
                          const SIFDmaTransfer *transfers,
                          uint32_t count,
                          uint32_t *transfer_id) {
-    size_t src_offsets[SIF_MAX_DMA_TRANSFERS];
-    size_t dst_offsets[SIF_MAX_DMA_TRANSFERS];
+    size_t ee_offsets[SIF_MAX_DMA_TRANSFERS];
+    size_t iop_offsets[SIF_MAX_DMA_TRANSFERS];
+    uint8_t directions[SIF_MAX_DMA_TRANSFERS];
 
     if (!state || !ee_ram || !transfers || !transfer_id || count == 0u)
         return SIF_ERR_ARGUMENT;
@@ -192,14 +193,29 @@ SIFResult sif_submit_dma(SIFState *state,
        cannot leave a partially applied SIF transfer list. */
     for (uint32_t i = 0; i < count; ++i) {
         const SIFDmaTransfer *t = &transfers[i];
-        if (t->size == 0u ||
-            !sif_ee_physical(t->src, ee_ram_size, t->size, &src_offsets[i]) ||
-            !sif_iop_physical(t->dest, t->size, &dst_offsets[i]))
+        size_t ee_offset = 0u, iop_offset = 0u;
+        if (t->size == 0u) return SIF_ERR_RANGE;
+        if (sif_ee_physical(t->src, ee_ram_size, t->size, &ee_offset) &&
+            sif_iop_physical(t->dest, t->size, &iop_offset)) {
+            directions[i] = 0u; /* EE -> IOP */
+            ee_offsets[i] = ee_offset;
+            iop_offsets[i] = iop_offset;
+        } else if (sif_iop_physical(t->src, t->size, &iop_offset) &&
+                   sif_ee_physical(t->dest, ee_ram_size, t->size, &ee_offset)) {
+            directions[i] = 1u; /* IOP -> EE */
+            ee_offsets[i] = ee_offset;
+            iop_offsets[i] = iop_offset;
+        } else {
             return SIF_ERR_RANGE;
+        }
     }
 
-    for (uint32_t i = 0; i < count; ++i)
-        memcpy(state->iop_ram + dst_offsets[i], ee_ram + src_offsets[i], transfers[i].size);
+    for (uint32_t i = 0; i < count; ++i) {
+        if (directions[i] == 0u)
+            memcpy(state->iop_ram + iop_offsets[i], ee_ram + ee_offsets[i], transfers[i].size);
+        else
+            memcpy((uint8_t *)ee_ram + ee_offsets[i], state->iop_ram + iop_offsets[i], transfers[i].size);
+    }
 
     uint32_t id = state->next_dma_id++;
     if (id == 0u) id = state->next_dma_id++;

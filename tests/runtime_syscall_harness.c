@@ -71,9 +71,69 @@ int main(void) {
         if ((s32)c.r[2].lo != 42) return 33;
         call_nr(&c, 0x74, 0x82u, 0u);
         if (rd32(table + 0x82u * 4u) != 0u) return 34;
-        call_nr(&c, 0x74, 256u, word);
-        if ((s32)c.r[2].lo != -22) return 35;
+        call_nr(&c, 0x74, 0x12Cu, 0x00100000u);
+        if ((s32)c.r[2].lo != 0 || rd32(table + 0x12Cu * 4u) != 0x00100000u) return 35;
+        call_nr(&c, 0x74, (u32)-15358, 0x00100000u);
+        if ((s32)c.r[2].lo != 0 || rd32(0x80002F88u) != 0x00100000u) return 36;
+        call_nr(&c, 91, 0x12Cu, 0u);
+        if ((u32)c.r[2].lo != 0x00100000u) return 37;
+        call_nr(&c, 0x74, 0x7FFFFFFFu, word);
+        if ((s32)c.r[2].lo != -22) return 38;
         puts("Kernel syscall table + FindAddress four-hit chain: PASS");
+    }
+
+    /* Copy/GetEntryAddress are used by the retail OSD kernel patch sequence. */
+    {
+        const u32 src = 0x00401000u, dst = 0x80004000u;
+        wr32(src, 0x12345678u); wr32(src + 4u, 0x89ABCDEFu);
+        c.r[6].lo = 8u;
+        call_nr(&c, 90, dst, src);
+        if ((s32)c.r[2].lo != 0 || rd32(dst) != 0x12345678u || rd32(dst + 4u) != 0x89ABCDEFu) return 39;
+    }
+
+    /* OSD config and SIF register/DMA syscall paths. */
+    {
+        const u32 cfg = 0x00402000u;
+        wr32(cfg, 0x00123456u);
+        call_nr(&c, 74, cfg, 0u);
+        wr32(cfg, 0u);
+        call_nr(&c, 75, cfg, 0u);
+        if (rd32(cfg) != 0x00123456u) return 40;
+
+        call_nr(&c, 121, 0x80000001u, 0xAABBCCDDu);
+        call_nr(&c, 122, 0x80000001u, 0u);
+        if ((u32)c.r[2].lo != 0xAABBCCDDu) return 41;
+        call_nr(&c, 120, 0u, 0u);
+        if ((s32)c.r[2].lo != 0) return 42;
+
+        ps2_runtime_sif_dma_test_init();
+        u8* iop = ps2_runtime_iop_ram_test_ptr();
+        if (!iop) return 43;
+        const u32 desc = 0x00403000u;
+        const u32 ee_src = 0x00404000u;
+        const u32 ee_dst = 0x00404100u;
+        wr32(ee_src, 0x11223344u); wr32(ee_src + 4u, 0x55667788u);
+        struct DmaDesc { u32 src, dest, size, attr; } transfer = {ee_src, 0x1C000100u, 8u, 0u};
+        memcpy(ps2_ram + desc, &transfer, sizeof(transfer));
+        call_nr(&c, 119, desc, 1u);
+        const u32 dma_id = (u32)c.r[2].lo;
+        if (dma_id == 0u || memcmp(iop + 0x100u, ps2_ram + ee_src, 8u) != 0) return 44;
+        call_nr(&c, 118, dma_id, 0u);
+        if ((s32)c.r[2].lo != -1) return 45;
+
+        transfer.src = 0x1C000100u; transfer.dest = ee_dst;
+        memcpy(ps2_ram + desc, &transfer, sizeof(transfer));
+        call_nr(&c, 119, desc, 1u);
+        if ((u32)c.r[2].lo == 0u || memcmp(ps2_ram + ee_dst, iop + 0x100u, 8u) != 0) return 46;
+    }
+    /* DMAC handler registration/removal must retain the guest callback pointer. */
+    {
+        call_nr(&c, 18, 5u, 0x00100000u);
+        const u32 handler_id = (u32)c.r[2].lo;
+        if (handler_id == 0u) return 47;
+        call_nr(&c, 19, 5u, handler_id);
+        if ((s32)c.r[2].lo != 0) return 48;
+    }
     }
     return 0;
 }

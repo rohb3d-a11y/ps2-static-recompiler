@@ -3,7 +3,7 @@ import struct
 import sys
 
 path = sys.argv[1] if len(sys.argv) > 1 else "SLUS_205.52"
-targets = [0x0011BC90, 0x0011BCD4]
+targets = [0x0011BC90, 0x0011BCD4, 0x0011C2A8, 0x0011B410, 0x00438F10, 0x004380D8, 0x004B1600, 0x00346020, 0x80076000, 0x80075000]
 data = open(path, "rb").read()
 if data[:4] != b"\x7fELF" or data[4] != 1 or data[5] != 1:
     raise SystemExit("expected ELF32 little-endian input")

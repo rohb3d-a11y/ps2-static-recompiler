@@ -87,3 +87,9 @@ Follow-up — guest-visible SetSyscall / retail FindAddress:
 - SetSyscall registration now writes guest EE RAM and invalidates FindAddress indexes for affected targets.
 - Added synthetic regression for three EE aliases followed by the kernel table's fourth match, guest-side syscall table patching, and KUSEG low-memory exclusion.
 - Retail Vice City boot/title screen remains unverified; this patch specifically addresses the missing guest-visible syscall-table entry suggested by the retail trace.
+
+
+Follow-up — retail bootstrap after FindAddress:
+- Real Vice City trace now completes both initial FindAddress lookups: 0x0011BC90 -> 0x8001218C and 0x0011BC58 -> 0x800120E8.
+- The next observed work is kernel OSD patching and SIF initialization; syscall IDs 90/91, 118–122, 74/75, and DMAC handler registration are now covered by HLE paths and regression fixtures.
+- Retail title-screen boot remains unverified pending the next bounded run.

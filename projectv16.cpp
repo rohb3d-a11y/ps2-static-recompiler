@@ -1768,20 +1768,25 @@ static u32 g_heap_limit = 0x01F00000u;
    Keep registrations guest-visible so FindAddress and guest-side kernel patches
    observe the same words that syscall dispatch consumes. */
 #define PS2_KERNEL_SYSCALL_TABLE_PHYS 0x00011F80u
-#define PS2_KERNEL_SYSCALL_SLOTS 256u
-static u32 ps2_syscall_handler_get(u32 n) {
-    u32 handler = 0u;
-    if (n < PS2_KERNEL_SYSCALL_SLOTS) {
-        memcpy(&handler, ps2_ram + PS2_KERNEL_SYSCALL_TABLE_PHYS + (size_t)n * sizeof(handler), sizeof(handler));
-    }
+static int ps2_kernel_syscall_entry_offset(s32 syscall_number, u32* offset) {
+    const s64 value = (s64)PS2_KERNEL_SYSCALL_TABLE_PHYS + (s64)syscall_number * 4;
+    if (!offset || value < 0 || value + 4 > (s64)PS2_RAM_SIZE || (value & 3) != 0)
+        return 0;
+    *offset = (u32)value;
+    return 1;
+}
+static u32 ps2_syscall_handler_get(s32 syscall_number) {
+    u32 offset = 0u, handler = 0u;
+    if (ps2_kernel_syscall_entry_offset(syscall_number, &offset))
+        memcpy(&handler, ps2_ram + offset, sizeof(handler));
     return handler;
 }
-static void ps2_syscall_handler_set(u32 n, u32 handler) {
-    if (n < PS2_KERNEL_SYSCALL_SLOTS) {
-        const u32 offset = PS2_KERNEL_SYSCALL_TABLE_PHYS + n * (u32)sizeof(handler);
-        memcpy(ps2_ram + offset, &handler, sizeof(handler));
-        ps2_ram_write_mark(offset, sizeof(handler));
-    }
+static int ps2_syscall_handler_set(s32 syscall_number, u32 handler) {
+    u32 offset = 0u;
+    if (!ps2_kernel_syscall_entry_offset(syscall_number, &offset)) return 0;
+    memcpy(ps2_ram + offset, &handler, sizeof(handler));
+    ps2_ram_write_mark(offset, sizeof(handler));
+    return 1;
 }
 static int g_trace_syscalls = 0, g_trace_exceptions = 0, g_trace_mmio = 0;
 static u32 g_guest_pc = 0;
@@ -1817,6 +1822,11 @@ static Ps2Thread g_threads[64];
 
 typedef struct { int count, max_count, used; } Ps2Sema;
 static Ps2Sema g_semas[64];
+typedef struct { u32 id, handler, arg; int channel, used, enabled; } Ps2DmacHandler;
+static Ps2DmacHandler g_dmac_handlers[32];
+static u32 g_next_dmac_handler_id = 1u;
+static u32 g_osd_config_param = 0u;
+static u8 g_osd_config2[4] = {0u, 0u, 0u, 0u};
 
 void ps2_runtime_set_trace(int syscalls, int exceptions, int mmio) {
     g_trace_syscalls = syscalls != 0;
@@ -2072,6 +2082,19 @@ static int ps2_mem_span(u32 addr, u32 bytes, u8** out) {
     if ((u64)phys + bytes > PS2_RAM_SIZE) return 0;
     *out = ps2_ram + phys;
     return 1;
+}
+static void ps2_mark_guest_write(u8* destination, u32 bytes) {
+    if (!destination || bytes == 0u) return;
+    const uintptr_t dst = (uintptr_t)destination;
+    const uintptr_t ram = (uintptr_t)ps2_ram;
+    const uintptr_t iop = (uintptr_t)g_sif.iop_ram;
+    const uintptr_t spr = (uintptr_t)ps2_spr;
+    if (dst >= ram && dst + bytes <= ram + PS2_RAM_SIZE)
+        ps2_ram_write_mark((u32)(dst - ram), bytes);
+    else if (dst >= iop && dst + bytes <= iop + sizeof(g_sif.iop_ram))
+        ps2_iop_ram_write_mark();
+    else if (dst >= spr && dst + bytes <= spr + PS2_SPR_SIZE)
+        ps2_spr_write_mark();
 }
 
 static bool ps2_dma0_read_memory(void* opaque, uint32_t address, void* dst, size_t bytes) {
@@ -2519,10 +2542,33 @@ void ps2_syscall(Ctx* c) {
     const u32 syscall_pc = c->pc;
     ps2_trace_syscall(c, nr, n, "enter");
 
-    /* SetSyscall handlers are guest function pointers. Dispatch before built-ins,
-       except for syscall 0x74 itself so a guest cannot recurse during registration. */
-    if (n != 0x74u && n < PS2_KERNEL_SYSCALL_SLOTS) {
-        const u32 guest_handler = ps2_syscall_handler_get(n);
+    /* Copy and GetEntryAddress have stable PS2SDK semantics. They are often
+       replaced by tiny runtime-copied kernel stubs, so provide equivalent HLE
+       instead of attempting to call code that was copied after static analysis. */
+    if (n == 90u) { /* Copy(dest, src, size) */
+        u8 *destination = NULL, *source = NULL;
+        if (ps2_mem_span(a0, (u32)c->r[6].lo, &destination) &&
+            ps2_mem_span(a1, (u32)c->r[6].lo, &source)) {
+            const u32 bytes = (u32)c->r[6].lo;
+            memmove(destination, source, bytes);
+            ps2_mark_guest_write(destination, bytes);
+            result = 0;
+        } else result = -22;
+        c->r[2].lo = (u64)(s64)result;
+        ps2_trace_syscall(c, nr, n, "exit");
+        return;
+    }
+    if (n == 91u) { /* GetEntryAddress(syscall_number) */
+        result = (s32)ps2_syscall_handler_get((s32)a0);
+        c->r[2].lo = (u64)(s64)result;
+        ps2_trace_syscall(c, nr, n, "exit");
+        return;
+    }
+
+    /* SetSyscall entries are indexed by the signed syscall number, as in the
+       EE kernel table. Preserve interrupt-safe negative syscall aliases. */
+    if (n != 0x74u) {
+        const u32 guest_handler = ps2_syscall_handler_get(nr);
         if (guest_handler != 0u) {
             ps2_call(c, guest_handler);
             c->pc = syscall_pc;
@@ -2584,12 +2630,99 @@ void ps2_syscall(Ctx* c) {
         break;
     }
     case 47: result = (s32)g_current_tid; break; /* GetThreadId */
+    case 18: { /* AddDmacHandler / AddDmacHandler2 */
+        if (a0 >= 16u || a1 == 0u) { result = -1; break; }
+        int slot = -1;
+        for (int i = 0; i < 32; ++i) if (!g_dmac_handlers[i].used) { slot = i; break; }
+        if (slot < 0) { result = -1; break; }
+        Ps2DmacHandler* h = &g_dmac_handlers[slot];
+        h->id = g_next_dmac_handler_id++;
+        if (h->id == 0u) h->id = g_next_dmac_handler_id++;
+        h->channel = (int)a0; h->handler = a1; h->arg = (u32)c->r[7].lo;
+        h->used = 1; h->enabled = 1;
+        result = (s32)h->id;
+        break;
+    }
+    case 19: { /* RemoveDmacHandler */
+        result = -1;
+        for (int i = 0; i < 32; ++i) {
+            Ps2DmacHandler* h = &g_dmac_handlers[i];
+            if (h->used && h->channel == (int)a0 && h->id == a1) {
+                h->used = 0; result = 0; break;
+            }
+        }
+        break;
+    }
+    case 74: { /* SetOsdConfigParam(ConfigParam*) */
+        u8* src = NULL;
+        if (!ps2_mem_span(a0, 4u, &src)) result = -22;
+        else { memcpy(&g_osd_config_param, src, 4u); result = 0; }
+        break;
+    }
+    case 75: { /* GetOsdConfigParam(ConfigParam*) */
+        u8* dst = NULL;
+        if (!ps2_mem_span(a0, 4u, &dst)) result = -22;
+        else { memcpy(dst, &g_osd_config_param, 4u); ps2_mark_guest_write(dst, 4u); result = 0; }
+        break;
+    }
+    case 94: case 95: { /* EnableDmacHandler / DisableDmacHandler */
+        int found = 0;
+        for (int i = 0; i < 32; ++i) if (g_dmac_handlers[i].used && g_dmac_handlers[i].channel == (int)a0) {
+            g_dmac_handlers[i].enabled = n == 94u; found = 1;
+        }
+        result = found ? 0 : -1;
+        break;
+    }
     case 100: /* FlushCache (0x64) */
         result = 0; break;
-    case 116: /* SetSyscall(syscall_number, handler) */
-        if (a0 >= PS2_KERNEL_SYSCALL_SLOTS) result = -22;
-        else { ps2_syscall_handler_set(a0, a1); result = 0; }
+    case 107: /* SifStopDma */
+        sif_set_dchain(&g_sif, 0); result = 0; break;
+    case 110: { /* SetOsdConfigParam2(config, size, offset) */
+        const u32 size = a1, offset = a2;
+        u8* src = NULL;
+        if (offset > sizeof(g_osd_config2) || size > sizeof(g_osd_config2) - offset ||
+            !ps2_mem_span(a0, size, &src)) result = -22;
+        else { memcpy(g_osd_config2 + offset, src, size); result = 0; }
         break;
+    }
+    case 111: { /* GetOsdConfigParam2(config, size, offset) */
+        const u32 size = a1, offset = a2;
+        u8* dst = NULL;
+        if (offset > sizeof(g_osd_config2) || size > sizeof(g_osd_config2) - offset ||
+            !ps2_mem_span(a0, size, &dst)) result = -22;
+        else { memcpy(dst, g_osd_config2 + offset, size); ps2_mark_guest_write(dst, size); result = 0; }
+        break;
+    }
+    case 116: { /* SetSyscall(s32 syscall_number, handler) */
+        result = ps2_syscall_handler_set((s32)a0, a1) ? 0 : -22;
+        break;
+    }
+    case 118: /* SifDmaStat */
+        result = sif_dma_status(&g_sif, a0); break;
+    case 119: { /* SifSetDma(SIFDmaTransfer*, count) */
+        if (a1 == 0u || a1 > SIF_MAX_DMA_TRANSFERS) { result = -22; break; }
+        const u64 bytes64 = (u64)a1 * sizeof(SIFDmaTransfer);
+        u8* raw = NULL;
+        if (bytes64 > UINT32_MAX || !ps2_mem_span(a0, (u32)bytes64, &raw)) { result = -22; break; }
+        SIFDmaTransfer transfers[SIF_MAX_DMA_TRANSFERS];
+        memcpy(transfers, raw, (size_t)bytes64);
+        u32 transfer_id = 0u;
+        const SIFResult r = sif_submit_dma(&g_sif, ps2_ram, PS2_RAM_SIZE, transfers, a1, &transfer_id);
+        if (r != SIF_OK) { result = r == SIF_ERR_CAPACITY ? -12 : -22; break; }
+        for (u32 i = 0; i < a1; ++i) {
+            u8* destination = NULL;
+            if (ps2_mem_span(transfers[i].dest, transfers[i].size, &destination))
+                ps2_mark_guest_write(destination, transfers[i].size);
+        }
+        result = (s32)transfer_id;
+        break;
+    }
+    case 120: /* SifSetDChain */
+        sif_set_dchain(&g_sif, 1); result = 0; break;
+    case 121: /* SifSetReg */
+        result = sif_set_reg(&g_sif, a0, a1) == SIF_OK ? 0 : -22; break;
+    case 122: /* SifGetReg */
+        result = (s32)sif_get_reg(&g_sif, a0); break;
     case 131: { /* FindAddress: a0=start, a1=end, a2=word to find; return matching address or 0 */
         const u32 target = (u32)c->r[6].lo;
         const u32 found = ps2_find_address(a0, a1, target);

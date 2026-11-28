@@ -181,3 +181,12 @@
 - SetSyscall writes invalidate cached FindAddress indexes when they create or remove a matching word.
 - FindAddress excludes the kernel-reserved first MiB from KUSEG/uncached user scan windows while retaining KSEG0/KSEG1 visibility. Added regression coverage for the retail three-alias-plus-kernel-table lookup sequence and guest table patching.
 - Synthetic regression/build coverage only; a complete Vice City title-screen boot is not yet verified.
+
+
+## v16.26-dev — retail syscall and SIF bootstrap
+
+- Made the EE syscall table use signed syscall indices and the real table bounds, including positive indices above 255 and negative kernel aliases.
+- Added PS2SDK Copy/GetEntryAddress host implementations so copied OSD kernel stubs do not require a missing static function entry.
+- Added SIF DMA status/submit/d-chain/register syscalls, bidirectional SIF DMA transfer support, OSD config accessors, and DMAC handler registration state.
+- Expanded retail ELF disassembly diagnostics to include the dynamically copied kernel handlers, copy source blobs, and the next observed instruction-budget PC.
+- The FindAddress kernel-table lookup now completes in the real Vice City trace; the next bootstrap services are being validated independently.
