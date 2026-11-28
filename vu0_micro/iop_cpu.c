@@ -331,11 +331,12 @@ static IOPStepResult raise_exception(IOPCPU *cpu, uint32_t code,
 
 static IOPStepResult read_aligned(IOPCPU *cpu, uint32_t address,
                                   unsigned width, uint32_t current_pc,
-                                  int in_delay_slot, uint32_t *value) {
+                                  int in_delay_slot, uint32_t bus_exception,
+                                  uint32_t *value) {
     if ((address & (width - 1u)) != 0u)
         return raise_exception(cpu, IOP_EXC_ADEL, current_pc, in_delay_slot, address);
     if (!bus_read(cpu, address, width, value))
-        return raise_exception(cpu, IOP_EXC_IBE, current_pc, in_delay_slot, address);
+        return raise_exception(cpu, bus_exception, current_pc, in_delay_slot, address);
     return IOP_STEP_OK;
 }
 
@@ -528,7 +529,7 @@ IOPStepResult iop_cpu_step(IOPCPU *cpu) {
         return raise_exception(cpu, IOP_EXC_INT, pc, was_delay, 0u);
     }
     ++cpu->cycles;
-    status = read_aligned(cpu, pc, 4u, pc, was_delay, &ins);
+    status = read_aligned(cpu, pc, 4u, pc, was_delay, IOP_EXC_IBE, &ins);
     if (status != IOP_STEP_OK) return status;
 
     cpu->last_instruction = ins;
@@ -590,7 +591,7 @@ IOPStepResult iop_cpu_step(IOPCPU *cpu) {
         unsigned width = (op == 0x20u || op == 0x24u) ? 1u :
                          (op == 0x21u || op == 0x25u) ? 2u : 4u;
         address = effective_address(cpu, rs, imm);
-        status = read_aligned(cpu, address, op == 0x23u ? 4u : width, pc, was_delay, &value);
+        status = read_aligned(cpu, address, op == 0x23u ? 4u : width, pc, was_delay, IOP_EXC_DBE, &value);
         if (status == IOP_STEP_OK) {
             if (op == 0x20u) value = (uint32_t)(int32_t)(int8_t)value;
             else if (op == 0x21u) value = (uint32_t)(int32_t)(int16_t)value;
@@ -601,7 +602,7 @@ IOPStepResult iop_cpu_step(IOPCPU *cpu) {
     case 0x22: case 0x26: {                                               /* LWL / LWR */
         address = effective_address(cpu, rs, imm);
         uint32_t word = 0u;
-        status = read_aligned(cpu, address & ~3u, 4u, pc, was_delay, &word);
+        status = read_aligned(cpu, address & ~3u, 4u, pc, was_delay, IOP_EXC_DBE, &word);
         if (status == IOP_STEP_OK) {
             uint32_t old = reg_read(cpu, rt), k = address & 3u;
             if (op == 0x22u) {
@@ -624,7 +625,7 @@ IOPStepResult iop_cpu_step(IOPCPU *cpu) {
     case 0x2A: case 0x2E: {                                               /* SWL / SWR */
         address = effective_address(cpu, rs, imm);
         uint32_t aligned = address & ~3u, old = 0u, src = reg_read(cpu, rt);
-        status = read_aligned(cpu, aligned, 4u, pc, was_delay, &old);
+        status = read_aligned(cpu, aligned, 4u, pc, was_delay, IOP_EXC_DBE, &old);
         if (status == IOP_STEP_OK) {
             uint32_t k = address & 3u;
             if (op == 0x2Au) {
