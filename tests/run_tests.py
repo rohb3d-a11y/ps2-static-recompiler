@@ -6,6 +6,7 @@ import os
 import pathlib
 import resource
 import shutil
+import sys
 import signal
 import struct
 import subprocess
