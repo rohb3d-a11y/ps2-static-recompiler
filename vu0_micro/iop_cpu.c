@@ -354,6 +354,9 @@ static IOPStepResult read_aligned(IOPCPU *cpu, uint32_t address,
     return IOP_STEP_OK;
 }
 
+static void trace_data_write(IOPCPU *cpu, uint32_t pc, uint32_t address,
+                             unsigned width, uint32_t value);
+
 static IOPStepResult write_aligned(IOPCPU *cpu, uint32_t address,
                                    unsigned width, uint32_t value,
                                    uint32_t current_pc, int in_delay_slot) {
