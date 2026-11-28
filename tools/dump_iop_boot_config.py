@@ -167,7 +167,7 @@ def main() -> int:
             print(f"IOP RAM boot-loop signature: {name} payload+0x{found:X} "
                   f"ROM=0x{offset + found:X}; runtime PC candidate=0x130")
 
-        if name != "LOADCORE" or payload[:4] != b"\\x7fELF" or len(payload) < 52:
+        if name != "LOADCORE" or payload[:4] != b"\x7fELF" or len(payload) < 52:
             continue
         elf_class, elf_data = payload[4], payload[5]
         if elf_class != 1 or elf_data != 1:
