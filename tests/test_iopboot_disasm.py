@@ -20,7 +20,7 @@ class IOPBootDisassemblerTests(unittest.TestCase):
         self.assertEqual(decode_instruction(0x1440FFEE, 0x59C), "bne v0, zero, 0x00000558")
 
     def test_romdir_extract(self) -> None:
-        bios = bytearray(0x300)
+        bios = bytearray(0x10000)
         payload = bytes.fromhex("00000000 8E060000 8FC20058 1462000A")
 
         def entry(name: bytes, size: int) -> bytes:
