@@ -183,6 +183,18 @@ The branch reaches this sentinel when both checks at `0xBFC4A108` and `0xBFC4A12
 
 The success-side code beginning at `0xBFC4A140` loads pointers from the stack and scans a bounded byte range for control characters (`LB` + `SLTI 32`), which may be part of string/config processing. The called routines at `0xBFC4AD58` and `0xBFC4A578` need separate argument/return analysis before assigning them semantic names.
 
+## Standalone probe versus retail bootstrap: the 0x58 loop is now explained
+
+The 10,000,000-step standalone BIOS probe (run `46195690380`, early artifact) has no EE-side IOPBTCONF staging. Its RAM[0x58] therefore remains zero, and its final PC cycles through `0x124..0x148`; the dumped code contains `AFC20058` at `0x130`, `SLTI v0,v0,0x11` at `0x134`, and the backward branch at `0x148`. This is the expected module-count initialization loop when the standalone probe has not copied the IOPBTCONF module count.
+
+The retail ELF path is different: `ps2_iop_stage_boot_config()` copies the real 234-byte IOPBTCONF and writes its parsed module count (29 / `0x1D`) to RAM[0x58]. The retail trace confirms this exact value and then advances beyond the 0x124/0x134 loop to the later wait at PC `0x568`. Thus the earlier PC 0x134 observation was the config/module-count stage, not the final deadlock.
+
+The BIOS ROMDIR/IOPBTCONF artifact confirms the 29-module list: SYSMEM, LOADCORE, EXCEPMAN, INTRMANP, INTRMANI, SSBUSC, DMACMAN, TIMEMANP, TIMEMANI, SYSCLIB, HEAPLIB, EECONF, THREADMAN, VBLANK, IOMAN, MODLOAD, ROMDRV, STDIO, SIFMAN, IGREETING, SIFCMD, REBOOT, LOADFILE, CDVDMAN, CDVDFSV, SIFINIT, FILEIO, SECRMAN, and EESYNC. IOPBTCON2 separately lists 24 modules.
+
+LOADCORE is ROM offset `0x20070`, size `0x257D`; the live `Module_Manager` export-name/table begins at IOP RAM `0x1C60`. Since the HLE staging log places the next module cursor at `0x1500`, `0x1C60` lies at offset `0x760` within a possible LOADCORE load. This is a strong mapping hypothesis, not yet proven; compare the LOADCORE payload against RAM[0x1500..] before attributing the object.
+
+Remaining retail stall: RAM[0x04] stays `0x1C60` (Module_Manager), EE keeps polling SIF SMFLAG index 4 as zero, and no SIF DMA transfers occur. The next diagnostics capture IOP writes to RAM[0x04]/RAM[0x58]/the Module_Manager table and dump the active PC window plus all relevant GPRs.
+
 ## Exact evidence required for the next fix
 
 Use the next successful retail workflow artifact to capture:
