@@ -1,6 +1,7 @@
 #include "iop_elf.h"
 
 #include <limits.h>
+#include <stdio.h>
 #include <string.h>
 
 #define ELF_HEADER_SIZE 52u
@@ -392,7 +393,12 @@ IOPElfResult iop_elf_load(const uint8_t *file, size_t file_size,
             if (aligned > UINT32_MAX) return IOP_ELF_ERR_BOUNDS;
             cursor = (uint32_t)aligned;
         }
-        if (!ram_span(ram_size, cursor, section->size)) return IOP_ELF_ERR_BOUNDS;
+        if (!ram_span(ram_size, cursor, section->size)) {
+            fprintf(stderr, "[iop:elf-bounds] alloc section=%u type=%u flags=%08X addr=%08X size=%08X align=%u ram=%zu\\n",
+                    i, section->type, section->flags, cursor, section->size,
+                    section->alignment, ram_size);
+            return IOP_ELF_ERR_BOUNDS;
+        }
         addresses[i] = cursor;
         if (section->type == SHT_NOBITS) memset(iop_ram + ram_offset(cursor), 0, section->size);
         else if (section->size) memcpy(iop_ram + ram_offset(cursor), file + section->offset, section->size);
