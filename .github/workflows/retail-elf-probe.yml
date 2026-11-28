@@ -112,6 +112,7 @@ jobs:
       - name: Run full PS2 regression suite
         run: |
           set -o pipefail
+          python3 -m py_compile tools/dump_iop_boot_config.py tools/compare_iop_loadcore_runtime.py
           python3 tests/run_tests.py 2>&1 | tee ps2-regression.log
 
       - name: Run runtime regression tests
