@@ -3790,6 +3790,12 @@ static void ps2_iop_dump_pc_state(const char* phase) {
             memcpy(&value, g_sif.iop_ram + offset, sizeof(value));
             fprintf(stderr, "[iop:low-memory-word] %08X: %08X\n", offset, value);
         }
+        fprintf(stderr, "[iop:config-buffer] range=00020000..000200FF\n");
+        for (u32 offset = 0x20000u; offset < 0x20100u; offset += 4u) {
+            u32 value = 0u;
+            memcpy(&value, g_sif.iop_ram + offset, sizeof(value));
+            fprintf(stderr, "[iop:config-buffer] %08X: %08X\n", offset, value);
+        }
     }
     fprintf(stderr,
         "[iop:pc-state] phase=%s pc=%08X next=%08X sp=%08X fp=%08X ra=%08X v0=%08X a0=%08X a1=%08X "
