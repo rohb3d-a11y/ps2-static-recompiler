@@ -3519,7 +3519,9 @@ void ps2_runtime_sif_dma_test_init(void) {
     iop_dma_init(&g_iop_dma, &g_sif, &bus);
 }
 int ps2_runtime_iop_dma_test_write(u32 address, u32 value) {
-    return iop_dma_write_register(&g_iop_dma, address, 4u, value);
+    const int written = iop_dma_write_register(&g_iop_dma, address, 4u, value);
+    if (written) ps2_ee_sif_dma_service();
+    return written;
 }
 int ps2_runtime_iop_dma_test_read(u32 address, u32* value) {
     return iop_dma_read_register(&g_iop_dma, address, 4u, value);
