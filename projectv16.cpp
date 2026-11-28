@@ -2818,7 +2818,7 @@ void ps2_syscall(Ctx* c) {
         result = sif_set_reg(&g_sif, a0, a1) == SIF_OK ? 0 : -22;
         ++g_ee_sif_reg_write_count;
         if (g_ee_sif_reg_write_count <= 64u)
-            fprintf(stderr, "[ee:sif-setreg] n=%llu reg=%08X value=%08X result=%d\\n",
+            fprintf(stderr, "[ee:sif-setreg] n=%llu reg=%08X value=%08X result=%d\n",
                 (unsigned long long)g_ee_sif_reg_write_count, a0, a1, result);
         break;
     case 122: /* SifGetReg */
@@ -3098,7 +3098,7 @@ void hw_write(u32 a, u64 v, int size) {
             ps2_runtime_error("SIF register write failed", base, value);
         ++g_ee_sif_reg_write_count;
         if (g_ee_sif_reg_write_count <= 64u)
-            fprintf(stderr, "[ee:sif-mmio-write] n=%llu addr=%08X reg=%02X before=%08X value=%08X after=%08X\\n",
+            fprintf(stderr, "[ee:sif-mmio-write] n=%llu addr=%08X reg=%02X before=%08X value=%08X after=%08X\n",
                 (unsigned long long)g_ee_sif_reg_write_count, a, offset, before, value,
                 sif_read_ee_reg(&g_sif, base));
         return;
