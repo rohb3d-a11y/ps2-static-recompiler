@@ -121,6 +121,84 @@ static void test_iop_kseg2_cache_control_shadow(void) {
     assert(cpu.last_exception == 0u);
 }
 
+static void test_iop_scratchpad_mapping(void) {
+    uint8_t ram[IOP_RAM_DEFAULT_SIZE] = {0};
+    IOPCPU cpu;
+    const uint32_t program[] = {
+        0x3C08FFFEu, /* lui t0,0xfffe */
+        0x35080140u, /* ori t0,t0,0x0140 */
+        0x3C091F80u, /* lui t1,0x1f80 */
+        0x35290400u, /* ori t1,t1,0x0400 */
+        0xAD090000u, /* sw t1,0(t0): scratchpad mapping register */
+        0x8D0A0000u, /* lw t2,0(t0) */
+        0xAC0A0100u, /* sw t2,0x0100(zero) */
+
+        0x3C081F80u, /* lui t0,0x1f80 */
+        0x35080000u, /* ori t0,t0,0 */
+        0x3C091234u, /* lui t1,0x1234 */
+        0x35295678u, /* ori t1,t1,0x5678 */
+        0xAD090000u, /* sw t1,0(t0): scratchpad bank 0 */
+        0x8D0A0000u, /* lw t2,0(t0) */
+        0xAC0A0104u, /* sw t2,0x0104(zero) */
+
+        0x3C081F80u, /* lui t0,0x1f80 */
+        0x35080400u, /* ori t0,t0,0x0400 */
+        0x3C09CAFEu, /* lui t1,0xcafe */
+        0x3529BABEu, /* ori t1,t1,0xbabe */
+        0xAD090000u, /* sw t1,0(t0): scratchpad bank 1 */
+        0x8D0A0000u, /* lw t2,0(t0) */
+        0xAC0A0108u, /* sw t2,0x0108(zero) */
+
+        0x3C08BF80u, /* lui t0,0xbf80 */
+        0x35080400u, /* ori t0,t0,0x0400 */
+        0x8D0A0000u, /* lw t2,0(t0): KSEG1 alias */
+        0xAC0A010Cu, /* sw t2,0x010c(zero) */
+
+        0x3C089F80u, /* lui t0,0x9f80 */
+        0x35080400u, /* ori t0,t0,0x0400 */
+        0x8D0A0000u, /* lw t2,0(t0): KSEG0 alias */
+        0xAC0A0110u  /* sw t2,0x0110(zero) */
+    };
+    memcpy(ram + 0x1C00u, program, sizeof(program));
+    iop_cpu_init(&cpu, ram, sizeof(ram), NULL, 0u, NULL);
+    iop_cpu_set_pc(&cpu, 0x1C00u);
+    IOPRunResult run = iop_cpu_run(&cpu, sizeof(program) / sizeof(program[0]));
+    assert(run.result == IOP_STEP_OK);
+    assert(run.executed == sizeof(program) / sizeof(program[0]));
+    assert(cpu.last_exception == 0u);
+    uint32_t value = 0u;
+    memcpy(&value, ram + 0x100u, sizeof(value));
+    assert(value == 0x1F800400u);
+    memcpy(&value, ram + 0x104u, sizeof(value));
+    assert(value == 0x12345678u);
+    memcpy(&value, ram + 0x108u, sizeof(value));
+    assert(value == 0xCAFEBABEu);
+    memcpy(&value, ram + 0x10Cu, sizeof(value));
+    assert(value == 0xCAFEBABEu);
+    memcpy(&value, ram + 0x110u, sizeof(value));
+    assert(value == 0xCAFEBABEu);
+}
+
+static void test_iop_kseg1_internal_irq_register(void) {
+    uint8_t ram[IOP_RAM_DEFAULT_SIZE] = {0};
+    IOPCPU cpu;
+    const uint32_t program[] = {
+        0x3C08BF80u, /* lui t0,0xbf80 */
+        0x35081070u, /* ori t0,t0,0x1070: I_STAT through KSEG1 */
+        0x8D090000u, /* lw t1,0(t0) */
+        0xAC090100u  /* sw t1,0x0100(zero) */
+    };
+    memcpy(ram + 0x1E00u, program, sizeof(program));
+    iop_cpu_init(&cpu, ram, sizeof(ram), NULL, 0u, NULL);
+    iop_cpu_set_irq(&cpu, 0x10u);
+    iop_cpu_set_pc(&cpu, 0x1E00u);
+    IOPRunResult run = iop_cpu_run(&cpu, 4u);
+    assert(run.result == IOP_STEP_OK && run.executed == 4u);
+    uint32_t value = 0u;
+    memcpy(&value, ram + 0x100u, sizeof(value));
+    assert(value == 0x10u);
+}
+
 static void test_iop_ram_mirror_window(void) {
     uint8_t ram[IOP_RAM_DEFAULT_SIZE] = {0};
     IOPCPU cpu;
