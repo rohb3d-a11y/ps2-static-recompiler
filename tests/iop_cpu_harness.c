@@ -191,13 +191,14 @@ static void test_bounded_iop_guest_data_write_trace(void) {
     assert(capture.source[0] == 0x1C60u);
     assert(capture.source[1] == 0x1Du);
 
-    /* The event budget is strict and survives reset while the callback remains installed. */
+    /* The event budget is strict; reset clears the count but preserves the callback. */
     put32(ram, 0x1020u, 0xAD090000u);
     cpu.r[8] = 0x80000004u;
     cpu.r[9] = 0x55u;
     iop_cpu_set_pc(&cpu, 0x1020u);
     assert(iop_cpu_step(&cpu) == IOP_STEP_OK);
     assert(capture.count == 2u);
+    assert(cpu.memory_write_trace_count == 2u);
     iop_cpu_reset(&cpu);
     assert(cpu.memory_write_trace_count == 0u);
     assert(cpu.memory_write_trace == capture_iop_write);
