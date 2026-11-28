@@ -98,7 +98,7 @@ jobs:
           run_args=(SLUS_205.52 -o vice_city_out --build --run \
             --trace-syscalls --trace-exceptions --trace-mmio)
           if [ -s scph77001-us.bin ]; then
-            run_args+=(--iop-bios scph77001-us.bin --iop-steps 1000000 --iop-trace)
+            run_args+=(--iop-bios scph77001-us.bin --iop-steps 5000000 --iop-trace)
           fi
           timeout --signal=INT --kill-after=5s 600s \
             ./ps2_recomp_v16 "${run_args[@]}" \
