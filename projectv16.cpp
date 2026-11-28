@@ -2166,13 +2166,10 @@ static u32 ps2_normalize_kernel_alias(u32 addr) {
 }
 
 static const u8* ps2_find_word_bytes(const u8* data, size_t bytes, u32 target) {
-    /* FindAddress compares both the literal target and EE kernel aliases.
-       KSEG0/KSEG1 and the EE mirrors share the same low byte, so memchr
-       remains an efficient candidate filter; normalize each aligned word
-       before rejecting it. */
+    /* FindAddress compares the stored 32-bit word exactly. Virtual aliases
+       affect where memory can be scanned, not the value being searched for. */
     if (!data || bytes < 4u) return NULL;
     const u8 b0 = (u8)(target);
-    const u32 target_norm = ps2_normalize_kernel_alias(target);
     const u8* cursor = data;
     const u8* limit = data + bytes - 3u;
     while (cursor < limit) {
@@ -2181,8 +2178,7 @@ static const u8* ps2_find_word_bytes(const u8* data, size_t bytes, u32 target) {
         if ((((size_t)(hit - data)) & 3u) == 0u) {
             u32 entry;
             memcpy(&entry, hit, sizeof(entry));
-            if (entry == target || ps2_normalize_kernel_alias(entry) == target_norm)
-                return hit;
+            if (entry == target) return hit;
         }
         cursor = hit + 1;
     }
