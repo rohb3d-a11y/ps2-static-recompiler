@@ -213,7 +213,7 @@ static void test_iop_instruction_vs_data_bus_errors(void) {
     uint8_t ram[IOP_RAM_DEFAULT_SIZE] = {0};
     IOPCPU cpu;
     const uint32_t load_program[] = {
-        0x3C088020u, /* lui t0,0x8020: physical 0x00200000, outside 2 MiB RAM */
+        0x3C088080u, /* lui t0,0x8080: physical 0x00800000, beyond mirror aperture */
         0x8D090000u  /* lw t1,0(t0): data bus error */
     };
     memcpy(ram + 0x1B00u, load_program, sizeof(load_program));
@@ -223,36 +223,43 @@ static void test_iop_instruction_vs_data_bus_errors(void) {
     assert(load_run.result == IOP_STEP_EXCEPTION);
     assert(load_run.executed == 1u);
     assert(cpu.last_exception == 7u); /* DBE for a failed data load */
-    assert(cpu.last_bad_vaddr == 0x80200000u);
+    assert(cpu.last_bad_vaddr == 0x80800000u);
 
     iop_cpu_init(&cpu, ram, sizeof(ram), NULL, 0u, NULL);
-    iop_cpu_set_pc(&cpu, 0x80200000u);
+    iop_cpu_set_pc(&cpu, 0x80800000u);
     IOPRunResult fetch_run = iop_cpu_run(&cpu, 1u);
     assert(fetch_run.result == IOP_STEP_EXCEPTION);
     assert(fetch_run.executed == 0u);
     assert(cpu.last_exception == 6u); /* IBE for a failed instruction fetch */
-    assert(cpu.last_bad_vaddr == 0x80200000u);
+    assert(cpu.last_bad_vaddr == 0x80800000u);
 }
 
-static void test_iop_ram_end_is_unmapped(void) {
+static void test_iop_ram_mirrors(void) {
     uint8_t ram[IOP_RAM_DEFAULT_SIZE] = {0};
     IOPCPU cpu;
     const uint32_t program[] = {
-        0x3C088020u, /* lui t0,0x8020: KSEG0 -> physical 0x00200000 */
+        0x3C080020u, /* lui t0,0x0020: mirror 1 */
         0x240955AAu, /* addiu t1,zero,0x55aa */
-        0xAD090000u  /* sw t1,0(t0): outside installed 2 MiB IOP RAM */
+        0xAD090000u, /* sw t1,0(t0): writes RAM[0] */
+        0x3C0A0040u, /* lui t2,0x0040: mirror 2 */
+        0x8D4B0000u, /* lw t3,0(t2): reads RAM[0] */
+        0x3C0C0060u, /* lui t4,0x0060: mirror 3 */
+        0xAD890000u, /* sw t1,0(t4): writes RAM[0] */
+        0x3C0E0080u, /* lui t6,0x0080: first address beyond mirrors */
+        0x8DCD0000u  /* lw t5,0(t6): must raise DBE */
     };
     memcpy(ram + 0x1A00u, program, sizeof(program));
     iop_cpu_init(&cpu, ram, sizeof(ram), NULL, 0u, NULL);
     iop_cpu_set_pc(&cpu, 0x1A00u);
     IOPRunResult run = iop_cpu_run(&cpu, sizeof(program) / sizeof(program[0]));
     assert(run.result == IOP_STEP_EXCEPTION);
-    assert(run.executed == 2u); /* The third instruction faults before completing. */
-    assert(cpu.last_exception == 7u); /* DBE: unmapped physical store */
-    assert(cpu.last_bad_vaddr == 0x80200000u);
+    assert(run.executed == 8u);
+    assert(cpu.r[11] == 0x55AAu);
+    assert(cpu.last_exception == 7u);
+    assert(cpu.last_bad_vaddr == 0x00800000u);
     uint32_t value = 0u;
     memcpy(&value, ram, sizeof(value));
-    assert(value == 0u); /* Must not alias the out-of-range store to RAM[0]. */
+    assert(value == 0x55AAu);
 }
 
 static void test_bios_reset_vector_alias(void) {
@@ -480,7 +487,7 @@ int main(void) {
     test_iop_kseg1_internal_irq_register();
     test_iop_kseg2_cache_control_shadow();
     test_iop_instruction_vs_data_bus_errors();
-    test_iop_ram_end_is_unmapped();
+    test_iop_ram_mirrors();
     test_bios_reset_vector_alias();
     test_iop_reset_cp0_and_boot_exception_vector();
     test_exception_in_delay_slot();
