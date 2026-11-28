@@ -86,6 +86,17 @@ def compare_runtime_payload(payload: bytes, ram: bytes, destination: int) -> tup
     return actual, mismatch
 
 
+def format_raw_payload(payload: bytes) -> str:
+    """Render every source byte as offset, hex and printable ASCII."""
+    rows: list[str] = []
+    for offset in range(0, len(payload), 16):
+        chunk = payload[offset:offset + 16]
+        hex_bytes = " ".join(f"{byte:02X}" for byte in chunk)
+        ascii_bytes = "".join(chr(byte) if 0x20 <= byte <= 0x7E else "." for byte in chunk)
+        rows.append(f"{offset:04X}: {hex_bytes:<47} |{ascii_bytes}|")
+    return "\n".join(rows)
+
+
 def describe_payload(payload: bytes) -> str:
     nul = payload.find(b"\x00")
     return (
@@ -99,6 +110,8 @@ def describe_payload(payload: bytes) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("bios", nargs="?", default="scph77001-us.bin")
+    parser.add_argument("--dump-raw", action="store_true",
+                        help="print the complete raw boot-config payload as hex and ASCII")
     parser.add_argument(
         "--runtime-iop-ram", type=Path,
         help="raw IOP RAM dump captured at the configuration scan",
@@ -136,6 +149,9 @@ def main() -> int:
 
         print(f"\n===== {target} (ROM offset 0x{offset:X}) =====")
         print(describe_payload(payload))
+        if args.dump_raw:
+            print("raw payload (offset: hex | ASCII):")
+            print(format_raw_payload(payload))
         lines = [
             line.strip()
             for line in payload.decode("ascii", "replace").rstrip("\x00").splitlines()
