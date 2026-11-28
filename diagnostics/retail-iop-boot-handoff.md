@@ -95,6 +95,8 @@ The IOP CPU harness now tests KSEG0 alias normalization, byte values, pointer/en
 
 ## Runtime trace path wired into the retail probe
 
+The repository's default-branch retail workflow now also runs on PR updates for this branch. It checks out the development branch, validates the real ELF/BIOS inputs, runs the full PS2 and runtime regression suites, saves RESET/IOPBOOT disassembly plus the raw BIOS config dump, and performs a bounded retail run with a 50-million EE instruction ceiling and 25-minute wall-clock timeout. Its diagnostics are uploaded as a workflow artifact; the workflow run is queried from the PR commit so the actual job outcome can be inspected rather than inferred from a local test.
+
 The IOP CPU's bounded load callback is now armed only while the runtime PC is in `0x450..0x5A0`. It watches the physical IOP RAM range with a 256-event cap and records the guest PC, virtual/effective address, normalized physical address, access width, raw loaded value, all 32 GPRs, and nearby bytes/ASCII. This lets the pointer and end-boundary registers be identified from the actual executed instructions, without assuming their register numbers.
 
 At the boot-config staging point, the runtime now verifies the copied `IOPBTCONF` bytes against the BIOS source with `memcmp` and reports source offset, size, destination, exclusive end, first NUL, CR/LF counts, and module count. The BIOS inspection tool accepts `--dump-raw` to emit the full payload as offset/hex/ASCII. The retail workflow now preserves the raw ROM payload, IOPBOOT disassembly, and a bounded filtered scan trace in `diagnostics/` after each run.
