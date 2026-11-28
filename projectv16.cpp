@@ -2351,8 +2351,7 @@ void ps2_ram_write_mark(u32 offset, size_t bytes) {
         for (u32 word = first_word; word < end_word && (u64)word + 4u <= PS2_RAM_SIZE; word += 4u) {
             u32 value;
             memcpy(&value, ps2_ram + word, sizeof(value));
-            if (value == index->target ||
-                ps2_normalize_kernel_alias(value) == ps2_normalize_kernel_alias(index->target)) {
+            if (value == index->target) {
                 free(index->offsets);
                 free(index->iop_offsets);
                 free(index->spr_offsets);
@@ -2369,12 +2368,12 @@ static int ps2_findaddress_build_offsets(const u8* memory, size_t bytes,
     size_t capacity = 0, count = 0;
     u32* offsets = NULL;
     if (!memory || !offsets_out || !count_out) return 0;
-    const u32 normalized_target = ps2_normalize_kernel_alias(target);
     for (size_t off = 0; off + sizeof(u32) <= bytes; off += 4u) {
         u32 value;
         memcpy(&value, memory + off, sizeof(value));
-        if (value != target &&
-            ps2_normalize_kernel_alias(value) != normalized_target) continue;
+        /* FindAddress searches literal words. Normalize the scan address,
+           never the pointer value stored in the guest memory. */
+        if (value != target) continue;
         if (count == capacity) {
             size_t next = capacity ? capacity * 2u : 64u;
             if (next < capacity || next > SIZE_MAX / sizeof(u32)) {
