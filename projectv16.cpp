@@ -4527,10 +4527,42 @@ static int run_build(const std::string& out_dir, const std::string& recomp_path,
         std::cerr << "[warn] --d3d11 is Windows-only; building with -DPS2_NO_GS on non-Windows host.\n";
     }
     std::string exe_path = (fs::path(out_dir) / "ps2_runner").string();
-    std::string cmd = "g++ -O0 -std=c++17 -DPS2_NO_GS -I" + shell_quote(out_dir) + " " +
-                      shell_quote(recomp_path) + " ";
-    for (const auto& part : parts) cmd += shell_quote(part) + " ";
-    cmd += shell_quote(c_path) + " -lm -o " + shell_quote(exe_path);
+    std::vector<std::string> sources;
+    sources.push_back(recomp_path);
+    sources.insert(sources.end(), parts.begin(), parts.end());
+    sources.push_back(c_path);
+    const fs::path object_dir = fs::path(out_dir) / "build_objects";
+    fs::create_directories(object_dir);
+    std::vector<std::string> objects;
+    for (size_t i = 0; i < sources.size(); ++i) {
+        char object_name[64];
+        std::snprintf(object_name, sizeof(object_name), "ps2_build_%03zu.o", i);
+        const std::string object_path = (object_dir / object_name).string();
+        const std::string compile_cmd = "g++ -O0 -g0 -std=c++17 -DPS2_NO_GS -I" +
+            shell_quote(out_dir) + " -c " + shell_quote(sources[i]) +
+            " -o " + shell_quote(object_path);
+        if ((i % 10u) == 0u || i + 1u == sources.size())
+            std::cout << "[build] compiling translation unit " << (i + 1u)
+                      << "/" << sources.size() << ": " << sources[i] << "\n";
+        const int compile_status = normalize_system_status(std::system(compile_cmd.c_str()));
+        if (compile_status != 0) {
+            std::cerr << "[build] compiler failed for " << sources[i]
+                      << " with exit code " << compile_status << "\n";
+            return compile_status;
+        }
+        objects.push_back(object_path);
+    }
+    std::string link_cmd = "g++ -Wl,--no-keep-memory ";
+    for (const auto& object : objects) link_cmd += shell_quote(object) + " ";
+    link_cmd += "-lm -o " + shell_quote(exe_path);
+    std::cout << "[build] linking " << objects.size() << " object files\n";
+    const int link_status = normalize_system_status(std::system(link_cmd.c_str()));
+    if (link_status != 0) {
+        std::cerr << "[build] linker failed with exit code " << link_status << "\n";
+        return link_status;
+    }
+    std::cout << "[build] executable: " << exe_path << "\n";
+    return 0;
 #endif
     std::cout << "Building   : " << cmd << "\n";
     int raw_status = std::system(cmd.c_str());
@@ -4753,8 +4785,19 @@ int main(int argc, char** argv) {
         }
     }
 
-    constexpr size_t MAX_PART_FUNCTIONS = 80;
-    constexpr size_t MAX_PART_BYTES = 2u * 1024u * 1024u;
+    /* Remove stale chunks before regenerating; otherwise a smaller rebuild
+       can accidentally link functions left by an earlier ELF extraction. */
+    for (const auto& entry : fs::directory_iterator(out_dir)) {
+        if (!entry.is_regular_file()) continue;
+        const std::string name = entry.path().filename().string();
+        if (name.rfind("ps2_recompiled_part_", 0) == 0 && entry.path().extension() == ".c") {
+            std::error_code remove_error;
+            fs::remove(entry.path(), remove_error);
+            if (remove_error) throw std::runtime_error("cannot remove stale generated part: " + entry.path().string());
+        }
+    }
+    constexpr size_t MAX_PART_FUNCTIONS = 40;
+    constexpr size_t MAX_PART_BYTES = 1u * 1024u * 1024u;
     std::string part_body;
     size_t part_functions = 0;
     size_t part_index = 0;
