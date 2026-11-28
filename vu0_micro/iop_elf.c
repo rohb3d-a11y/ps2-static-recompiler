@@ -242,7 +242,9 @@ static IOPElfResult apply_relocations(const uint8_t *file, size_t file_size,
                 break;
             case R_MIPS_LO16: {
                 int16_t low = (int16_t)(uint16_t)addend;
-                uint32_t full = symbol_value + (uint32_t)(int32_t)low;
+                uint32_t low_bits = (uint16_t)low;
+                if (low < 0) low_bits |= 0xFFFF0000u;
+                uint32_t full = symbol_value + low_bits;
                 put16(word_ptr, (uint16_t)full);
                 for (uint32_t pi = 0; pi < pending_count; ) {
                     if (pending[pi].symbol == symbol_index) {

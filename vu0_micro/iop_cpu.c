@@ -318,7 +318,9 @@ static IOPStepResult branch_to(IOPCPU *cpu, uint32_t target,
 }
 
 static uint32_t effective_address(const IOPCPU *cpu, unsigned base, uint32_t imm) {
-    return reg_read(cpu, base) + (uint32_t)(int32_t)(int16_t)(uint16_t)imm;
+    uint32_t offset = imm & 0xFFFFu;
+    if (offset & 0x8000u) offset |= 0xFFFF0000u;
+    return reg_read(cpu, base) + offset;
 }
 
 static IOPStepResult execute_special(IOPCPU *cpu, uint32_t ins,

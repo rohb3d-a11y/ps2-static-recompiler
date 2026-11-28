@@ -1829,6 +1829,8 @@ int ps2_runtime_call_enter(Ctx* c, u32 addr) {
 void ps2_runtime_call_leave(void) {
     if (g_ps2_call_depth) --g_ps2_call_depth;
 }
+/* The trace summary is only used by the standalone runner, not library harnesses. */
+#ifndef PS2_RUNTIME_NO_MAIN
 static void ps2_trace_mmio_hotspots(void) {
     if (!g_trace_mmio) return;
     u32 emitted = 0;
@@ -1848,6 +1850,7 @@ static void ps2_trace_mmio_hotspots(void) {
     }
     if (!emitted) fprintf(stderr, "[trace:mmio-hot] no repeated unmapped MMIO accesses\n");
 }
+#endif
 
 static void ps2_trace_syscall(Ctx* c, s32 nr, u32 id, const char* phase) {
     if (strcmp(phase, "enter") == 0) ++g_syscall_count;
