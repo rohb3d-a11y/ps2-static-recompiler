@@ -114,6 +114,12 @@ static int iop_timer_location(uint32_t address, unsigned *timer, unsigned *reg) 
 static int iop_internal_read(IOPCPU *cpu, uint32_t address,
                              unsigned width, uint32_t *value) {
     uint32_t base = address & ~3u;
+    if (address >= 0x1F800000u && address < 0x1F80800u &&
+        (uint64_t)(address - 0x1F800000u) + width <= sizeof(cpu->scratchpad)) {
+        *value = 0u;
+        memcpy(value, cpu->scratchpad + (address - 0x1F800000u), width);
+        return 1;
+    }
     if (base >= 0xFFFE0000u && base < 0xFFFE1000u) {
         uint32_t reg = 0u;
         memcpy(&reg, cpu->sys_shadow + (base - 0xFFFE0000u), sizeof(reg));
@@ -148,6 +154,11 @@ static int iop_internal_write(IOPCPU *cpu, uint32_t address,
     unsigned shift = (address & 3u) * 8u;
     uint32_t lane = (value & width_mask(width)) << shift;
 
+    if (address >= 0x1F800000u && address < 0x1F80800u &&
+        (uint64_t)(address - 0x1F800000u) + width <= sizeof(cpu->scratchpad)) {
+        memcpy(cpu->scratchpad + (address - 0x1F800000u), &value, width);
+        return 1;
+    }
     if (base >= 0xFFFE0000u && base < 0xFFFE1000u) {
         uint32_t old = 0u;
         uint32_t merged = 0u;
@@ -245,8 +256,12 @@ static int bus_read(IOPCPU *cpu, uint32_t address, unsigned width, uint32_t *val
         else if (width == 2u) *value &= 0xFFFFu;
         return 1;
     }
-    if (iop_internal_read(cpu, address, width, value)) return 1;
+    /* KSEG0/KSEG1 I/O aliases must reach the same internal device handlers.
+       KSEG2 cache-control addresses are handled before physical translation. */
+    if (address >= 0xFFFE0000u && address < 0xFFFE1000u &&
+        iop_internal_read(cpu, address, width, value)) return 1;
     if (!iop_physical(cpu, address, &physical)) return 0;
+    if (iop_internal_read(cpu, physical, width, value)) return 1;
 
     /* Fallback for unimplemented registers in the IOP hardware window. */
     if (physical >= 0x1F801000u && physical < 0x1F803000u &&
@@ -274,8 +289,12 @@ static int bus_write(IOPCPU *cpu, uint32_t address, unsigned width, uint32_t val
     uint32_t physical = 0;
     if (!cpu || (width != 1u && width != 2u && width != 4u)) return 0;
     if (cpu->bus.write && cpu->bus.write(cpu->bus.opaque, address, width, value)) return 1;
-    if (iop_internal_write(cpu, address, width, value)) return 1;
+    /* Keep KSEG2 cache-control handling separate; normalize KSEG0/KSEG1
+       aliases before dispatching ordinary IOP hardware registers. */
+    if (address >= 0xFFFE0000u && address < 0xFFFE1000u &&
+        iop_internal_write(cpu, address, width, value)) return 1;
     if (!iop_physical(cpu, address, &physical)) return 0;
+    if (iop_internal_write(cpu, physical, width, value)) return 1;
 
     /* Keep unimplemented IOP register writes observable on subsequent reads. */
     if (physical >= 0x1F801000u && physical < 0x1F803000u &&
@@ -480,6 +499,7 @@ void iop_cpu_reset(IOPCPU *cpu) {
     memset(cpu->timer_target, 0, sizeof(cpu->timer_target));
     memset(cpu->io_shadow, 0, sizeof(cpu->io_shadow));
     memset(cpu->sys_shadow, 0, sizeof(cpu->sys_shadow));
+    memset(cpu->scratchpad, 0, sizeof(cpu->scratchpad));
     /* PRId: R3000-compatible processor family identifier. */
     cpu->cp0[15] = 0x00000010u;
 }
