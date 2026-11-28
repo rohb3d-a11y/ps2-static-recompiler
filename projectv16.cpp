@@ -3502,7 +3502,7 @@ static int ps2_iop_bios_find_rom_file(const char* wanted, u32* file_offset, u32*
             *file_size = size;
             return size != 0u;
         }
-        data_offset += size;
+        data_offset = (data_offset + (u64)size + 15u) & ~(u64)15u;
     }
     return 0;
 }
