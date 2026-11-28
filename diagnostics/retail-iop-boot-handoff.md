@@ -38,6 +38,10 @@ The SCPH-77001 ROMDIR dump identifies `IOPBTCONF` at ROM offset `0x1EC90`, size 
 
 This rules out a required final-NUL condition for this BIOS. The parser must stop at the actual end pointer/size, while preserving the final LF byte. The new synthetic fixture mirrors the exact 234-byte `IOPBTCONF` payload and verifies byte-exact ROM-to-RAM comparison without a NUL. Separate fixtures retain CR/LF, embedded-NUL, and final-NUL edge cases for robustness.
 
+### Runtime PC-to-ROM mapping caveat
+
+The saved `IOPBOOT` disassembly is currently rendered at its BIOS ROM mapping (`0xBFC4A000`). At module offset `0x568` (`0xBFC4A568`) it contains a short zero-return stub, not the scan loop described by the runtime trace. Therefore the runtime PC `0x00000568` must not be assumed to be the same file offset in the ROM-mapped `IOPBOOT` image. The BIOS `RESET` module is loaded at RAM base zero and is the other candidate mapping; the retail workflow now preserves its disassembly as `diagnostics/retail-reset-ram-disasm.txt`. The live PC/register/effective-address trace remains the authority for identifying the executed routine.
+
 ## What remains to be proven
 
 The immediate question is whether the guest-visible text pointer, end boundary, and bytes in IOP RAM agree with the actual `IOPBTCONF` payload extracted from this BIOS.
