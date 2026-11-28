@@ -17,11 +17,11 @@ static int sif_ee_physical(uint32_t address, size_t ee_ram_size,
 }
 
 static int sif_iop_physical(uint32_t address, size_t bytes, size_t *physical) {
+    const uint32_t bus_address = address & 0x1FFFFFFFu;
     uint64_t offset;
-    if (address >= 0x1C000000u && address < 0x1C800000u) {
-        offset = ((uint64_t)address - 0x1C000000u) & (SIF_IOP_RAM_SIZE - 1u);
+    if (bus_address >= 0x1C000000u && bus_address < 0x1C800000u) {
+        offset = ((uint64_t)bus_address - 0x1C000000u) & (SIF_IOP_RAM_SIZE - 1u);
     } else {
-        const uint32_t bus_address = address & 0x1FFFFFFFu;
         if (bus_address >= 0x00800000u) return 0;
         offset = (uint64_t)(bus_address & (SIF_IOP_RAM_SIZE - 1u));
     }

@@ -98,6 +98,8 @@ int main(void) {
     assert(sif_iop_memory(&state, 0x1C201000u, 64u) == sif_iop_memory(&state, 0x1000u, 64u));
     assert(sif_iop_memory(&state, 0x1C401000u, 64u) == sif_iop_memory(&state, 0x1000u, 64u));
     assert(sif_iop_memory(&state, 0x1C601000u, 64u) == sif_iop_memory(&state, 0x1000u, 64u));
+    assert(sif_iop_memory(&state, 0x9C201000u, 64u) == sif_iop_memory(&state, 0x1000u, 64u));
+    assert(sif_iop_memory(&state, 0xBC601000u, 64u) == sif_iop_memory(&state, 0x1000u, 64u));
     assert(sif_dma_status(&state, 0u) < 0);
     sif_set_dchain(&state, 1);
     assert(state.dchain_enabled == 1u);
