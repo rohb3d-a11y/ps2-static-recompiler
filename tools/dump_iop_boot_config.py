@@ -12,7 +12,7 @@ import struct
 from pathlib import Path
 
 
-def parse_bios(path: Path) -> list[tuple[str, int, int, int, int]]:
+def parse_bios(path: Path) -> tuple[list[tuple[str, int, int, int, int]], bytes]:
     data = path.read_bytes()
     if len(data) < 0x10000:
         raise ValueError(f"BIOS image is unexpectedly small: {len(data)} bytes")
