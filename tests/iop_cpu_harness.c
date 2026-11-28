@@ -202,6 +202,32 @@ static void test_bounded_iop_guest_data_write_trace(void) {
     iop_cpu_reset(&cpu);
     assert(cpu.memory_write_trace_count == 0u);
     assert(cpu.memory_write_trace == capture_iop_write);
+
+    /* The retail LOADCORE watch uses a higher IOP RAM window (0x500..0x600). */
+    {
+        const uint32_t code_program[] = {
+            0x3C088000u, /* lui t0,0x8000 */
+            0x35080520u, /* ori t0,t0,0x0520: LOADCORE code window */
+            0x24091234u, /* addiu t1,zero,0x1234 */
+            0xAD090000u  /* sw t1,0(t0) */
+        };
+        memset(&capture, 0, sizeof(capture));
+        memcpy(ram + 0x1100u, code_program, sizeof(code_program));
+        iop_cpu_set_memory_write_trace(&cpu, capture_iop_write, &capture,
+                                       0x500u, 0x600u, 1u);
+        iop_cpu_set_pc(&cpu, 0x1100u);
+        run = iop_cpu_run(&cpu, 4u);
+        assert(run.result == IOP_STEP_OK && run.executed == 4u);
+        assert(capture.count == 1u);
+        assert(capture.pc[0] == 0x110Cu);
+        assert(capture.virtual_address[0] == 0x80000520u);
+        assert(capture.physical_address[0] == 0x520u);
+        assert(capture.width[0] == 4u && capture.value[0] == 0x1234u);
+        assert(cpu.memory_write_trace_count == 1u);
+        uint32_t code_word = 0u;
+        memcpy(&code_word, ram + 0x520u, sizeof(code_word));
+        assert(code_word == 0x1234u);
+    }
 }
 
 static void test_bounded_iop_guest_data_read_trace(void) {
