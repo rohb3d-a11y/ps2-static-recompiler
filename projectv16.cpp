@@ -1370,6 +1370,8 @@ void hw_write128(u32 vaddr, R128 v);
         return (T)hw_read(a, SZ); \
     }
 void ps2_ram_write_mark(u32 offset, size_t bytes);
+void ps2_iop_ram_write_mark(void);
+void ps2_spr_write_mark(void);
 #define DEF_WR(N, T, SZ) \
     static inline void wr##N(u32 a, T v) { \
         if (PS2_IS_SPR(a)) { hw_write(a, v, SZ); return; } \
@@ -1773,6 +1775,7 @@ static u32 g_syscall_count = 0, g_exception_count = 0, g_mmio_trace_count = 0;
 static u32 g_findaddress_trace_count = 0;
 static u64 g_findaddress_cache_clock = 0u;
 static u64 g_findaddress_cache_builds = 0u, g_findaddress_cache_hits = 0u;
+static u64 g_findaddress_iop_generation = 1u, g_findaddress_spr_generation = 1u;
 #define PS2_TRACE_EVENT_LIMIT 512u
 #define PS2_MMIO_HOT_SLOTS 128u
 typedef struct {
@@ -2153,6 +2156,10 @@ static void ps2_mem_write32(u32 addr, u32 value) {
         memcpy(p, &value, 4);
         const uintptr_t dst = (uintptr_t)p, ram_begin = (uintptr_t)ps2_ram;
         if (dst >= ram_begin && dst + 4u <= ram_begin + PS2_RAM_SIZE) ps2_ram_write_mark((u32)(dst - ram_begin), 4u);
+        else {
+            const uintptr_t iop_begin = (uintptr_t)g_sif.iop_ram;
+            if (dst >= iop_begin && dst + 4u <= iop_begin + sizeof(g_sif.iop_ram)) ps2_iop_ram_write_mark();
+        }
     }
 }
 
@@ -2197,6 +2204,12 @@ typedef struct {
     u32 target;
     u32* offsets;
     size_t count;
+    u32* iop_offsets;
+    size_t iop_count;
+    u32* spr_offsets;
+    size_t spr_count;
+    u64 iop_generation;
+    u64 spr_generation;
     u64 last_used;
     int valid;
 } Ps2FindAddressIndex;
@@ -2205,6 +2218,13 @@ typedef struct {
 static Ps2FindAddressIndex g_findaddress_cache[PS2_FINDADDRESS_CACHE_SLOTS];
 
 static size_t ps2_findaddress_lower_bound(const u32* values, size_t count, u64 needle);
+
+void ps2_iop_ram_write_mark(void) {
+    if (++g_findaddress_iop_generation == 0u) g_findaddress_iop_generation = 1u;
+}
+void ps2_spr_write_mark(void) {
+    if (++g_findaddress_spr_generation == 0u) g_findaddress_spr_generation = 1u;
+}
 
 void ps2_ram_write_mark(u32 offset, size_t bytes) {
     if (!bytes || offset >= PS2_RAM_SIZE) return;
@@ -2238,12 +2258,45 @@ void ps2_ram_write_mark(u32 offset, size_t bytes) {
     }
 }
 
+static int ps2_findaddress_build_offsets(const u8* memory, size_t bytes,
+                                           u32 target, u32** offsets_out,
+                                           size_t* count_out) {
+    size_t capacity = 0, count = 0;
+    u32* offsets = NULL;
+    if (!memory || !offsets_out || !count_out) return 0;
+    for (size_t off = 0; off + sizeof(u32) <= bytes; off += 4u) {
+        u32 value;
+        memcpy(&value, memory + off, sizeof(value));
+        if (value != target) continue;
+        if (count == capacity) {
+            size_t next = capacity ? capacity * 2u : 64u;
+            if (next < capacity || next > SIZE_MAX / sizeof(u32)) {
+                free(offsets);
+                return 0;
+            }
+            u32* grown = (u32*)realloc(offsets, next * sizeof(u32));
+            if (!grown) {
+                free(offsets);
+                return 0;
+            }
+            offsets = grown;
+            capacity = next;
+        }
+        offsets[count++] = (u32)off;
+    }
+    *offsets_out = offsets;
+    *count_out = count;
+    return 1;
+}
+
 static Ps2FindAddressIndex* ps2_findaddress_index(u32 target) {
     Ps2FindAddressIndex* slot = NULL;
     Ps2FindAddressIndex* oldest = &g_findaddress_cache[0];
     for (size_t i = 0; i < PS2_FINDADDRESS_CACHE_SLOTS; ++i) {
         Ps2FindAddressIndex* candidate = &g_findaddress_cache[i];
-        if (candidate->valid && candidate->target == target) {
+        if (candidate->valid && candidate->target == target &&
+            candidate->iop_generation == g_findaddress_iop_generation &&
+            candidate->spr_generation == g_findaddress_spr_generation) {
             candidate->last_used = ++g_findaddress_cache_clock;
             ++g_findaddress_cache_hits;
             return candidate;
@@ -2253,40 +2306,31 @@ static Ps2FindAddressIndex* ps2_findaddress_index(u32 target) {
     }
     if (!slot) slot = oldest;
     free(slot->offsets);
+    free(slot->iop_offsets);
+    free(slot->spr_offsets);
     memset(slot, 0, sizeof(*slot));
 
-    size_t capacity = 0, count = 0;
-    u32* offsets = NULL;
-    for (size_t off = 0; off + sizeof(u32) <= PS2_RAM_SIZE; off += 4u) {
-        u32 value;
-        memcpy(&value, ps2_ram + off, sizeof(value));
-        if (value != target) continue;
-        if (count == capacity) {
-            size_t next = capacity ? capacity * 2u : 64u;
-            if (next < capacity || next > SIZE_MAX / sizeof(u32)) {
-                free(offsets);
-                return NULL;
-            }
-            u32* grown = (u32*)realloc(offsets, next * sizeof(u32));
-            if (!grown) {
-                free(offsets);
-                return NULL;
-            }
-            offsets = grown;
-            capacity = next;
-        }
-        offsets[count++] = (u32)off;
+    if (!ps2_findaddress_build_offsets(ps2_ram, PS2_RAM_SIZE, target,
+                                       &slot->offsets, &slot->count) ||
+        !ps2_findaddress_build_offsets(g_sif.iop_ram, sizeof(g_sif.iop_ram), target,
+                                       &slot->iop_offsets, &slot->iop_count) ||
+        !ps2_findaddress_build_offsets(ps2_spr, PS2_SPR_SIZE, target,
+                                       &slot->spr_offsets, &slot->spr_count)) {
+        free(slot->offsets);
+        free(slot->iop_offsets);
+        free(slot->spr_offsets);
+        memset(slot, 0, sizeof(*slot));
+        return NULL;
     }
 
     slot->target = target;
-    slot->offsets = offsets;
-    slot->count = count;
+    slot->iop_generation = g_findaddress_iop_generation;
+    slot->spr_generation = g_findaddress_spr_generation;
     slot->last_used = ++g_findaddress_cache_clock;
     slot->valid = 1;
     ++g_findaddress_cache_builds;
     return slot;
 }
-
 static size_t ps2_findaddress_lower_bound(const u32* values, size_t count, u64 needle) {
     size_t first = 0, last = count;
     while (first < last) {
@@ -2308,12 +2352,15 @@ u32 ps2_find_address(u32 start, u32 end, u32 target) {
     const u64 limit = (u64)end & ~3ull;
     if (cursor >= limit) return 0;
 
-    static const struct { u64 begin, end; u32 phys_begin; } regions[] = {
-        { 0x00000000ull, 0x02000000ull, 0x00000000u },
-        { 0x20000000ull, 0x22000000ull, 0x00000000u },
-        { 0x30100000ull, 0x32000000ull, 0x00100000u },
-        { 0x80000000ull, 0x82000000ull, 0x00000000u },
-        { 0xA0000000ull, 0xA2000000ull, 0x00000000u },
+    enum { FIND_RAM, FIND_IOP_RAM, FIND_SPR };
+    static const struct { u64 begin, end; u32 phys_begin; int kind; } regions[] = {
+        { 0x00000000ull, 0x02000000ull, 0x00000000u, FIND_RAM },
+        { 0x1C000000ull, 0x1C200000ull, 0x00000000u, FIND_IOP_RAM },
+        { 0x20000000ull, 0x22000000ull, 0x00000000u, FIND_RAM },
+        { 0x30100000ull, 0x32000000ull, 0x00100000u, FIND_RAM },
+        { 0x70000000ull, 0x70004000ull, 0x00000000u, FIND_SPR },
+        { 0x80000000ull, 0x82000000ull, 0x00000000u, FIND_RAM },
+        { 0xA0000000ull, 0xA2000000ull, 0x00000000u, FIND_RAM },
     };
     Ps2FindAddressIndex* index = ps2_findaddress_index(target);
     if (!index) return 0;
@@ -2325,9 +2372,13 @@ u32 ps2_find_address(u32 start, u32 end, u32 target) {
         if (cursor >= stop) continue;
         const u64 phys_begin = (u64)regions[r].phys_begin + (cursor - regions[r].begin);
         const u64 phys_end = phys_begin + (stop - cursor);
-        const size_t found = ps2_findaddress_lower_bound(index->offsets, index->count, phys_begin);
-        if (found < index->count && (u64)index->offsets[found] < phys_end)
-            return (u32)(regions[r].begin + ((u64)index->offsets[found] - regions[r].phys_begin));
+        const u32* offsets = regions[r].kind == FIND_IOP_RAM ? index->iop_offsets :
+                             regions[r].kind == FIND_SPR ? index->spr_offsets : index->offsets;
+        const size_t count = regions[r].kind == FIND_IOP_RAM ? index->iop_count :
+                             regions[r].kind == FIND_SPR ? index->spr_count : index->count;
+        const size_t found = ps2_findaddress_lower_bound(offsets, count, phys_begin);
+        if (found < count && (u64)offsets[found] < phys_end)
+            return (u32)(regions[r].begin + ((u64)offsets[found] - regions[r].phys_begin));
         cursor = stop;
     }
     return 0;
@@ -2708,13 +2759,18 @@ void hw_write(u32 a, u64 v, int size) {
     if (PS2_IS_SPR(a)) {
         u32 off = a & 0x3FFFu;
         if ((u64)off + (u32)size > PS2_SPR_SIZE) { ps2_runtime_error("scratchpad write out of range", a, (u32)size); return; }
-        memcpy(ps2_spr + off, &v, (size_t)size); return;
+        memcpy(ps2_spr + off, &v, (size_t)size); ps2_spr_write_mark(); return;
     }
     if (ps2_mem_span(a, (u32)size, &mem)) {
         memcpy(mem, &v, (size_t)size);
         const uintptr_t dst = (uintptr_t)mem, ram_begin = (uintptr_t)ps2_ram;
         if (dst >= ram_begin && dst + (uintptr_t)size <= ram_begin + PS2_RAM_SIZE)
             ps2_ram_write_mark((u32)(dst - ram_begin), (size_t)size);
+        else {
+            const uintptr_t iop_begin = (uintptr_t)g_sif.iop_ram;
+            if (dst >= iop_begin && dst + (uintptr_t)size <= iop_begin + sizeof(g_sif.iop_ram))
+                ps2_iop_ram_write_mark();
+        }
         return;
     }
     u32 p = PS2_PHYS(a);
@@ -2821,7 +2877,7 @@ R128 hw_read128(u32 a) {
 void hw_write128(u32 a, R128 v) {
     if (PS2_IS_SPR(a)) {
         u32 off = a & 0x3FFFu;
-        if ((u64)off + 16 <= PS2_SPR_SIZE) memcpy(ps2_spr + off, &v, 16);
+        if ((u64)off + 16 <= PS2_SPR_SIZE) { memcpy(ps2_spr + off, &v, 16); ps2_spr_write_mark(); }
         else ps2_runtime_error("scratchpad 128-bit write out of range", a, 16);
         return;
     }
@@ -2917,6 +2973,7 @@ static int ps2_iop_dma_write_memory(void* opaque, u32 address, const void* sourc
     u32 physical = ps2_iop_physical_bus_address(address);
     if (!source || (u64)physical + bytes > sizeof(g_sif.iop_ram)) return 0;
     memcpy(g_sif.iop_ram + physical, source, bytes);
+    ps2_iop_ram_write_mark();
     return 1;
 }
 static void ps2_iop_dma_raise_irq(void* opaque, u32 source_mask) {
@@ -3361,9 +3418,11 @@ int main(int argc, char** argv) {
     fprintf(stderr, "[ps2] run finished: unimplemented=%u unmapped-mmio=%u strict=%d syscalls=%u exceptions=%u traced-mmio=%u\\n",
             g_unimpl_count, g_hw_unmapped_count, g_strict_mode,
             g_syscall_count, g_exception_count, g_mmio_trace_count);
-    fprintf(stderr, "[ps2] findaddress-index builds=%llu hits=%llu\\n",
+    fprintf(stderr, "[ps2] findaddress-index builds=%llu hits=%llu iop-gen=%llu spr-gen=%llu\\n",
             (unsigned long long)g_findaddress_cache_builds,
-            (unsigned long long)g_findaddress_cache_hits);
+            (unsigned long long)g_findaddress_cache_hits,
+            (unsigned long long)g_findaddress_iop_generation,
+            (unsigned long long)g_findaddress_spr_generation);
     ps2_trace_mmio_hotspots();
     free(g_iop_bios);
     g_iop_bios = NULL;
