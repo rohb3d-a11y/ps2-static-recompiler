@@ -191,9 +191,20 @@ The retail ELF path is different: `ps2_iop_stage_boot_config()` copies the real 
 
 The BIOS ROMDIR/IOPBTCONF artifact confirms the 29-module list: SYSMEM, LOADCORE, EXCEPMAN, INTRMANP, INTRMANI, SSBUSC, DMACMAN, TIMEMANP, TIMEMANI, SYSCLIB, HEAPLIB, EECONF, THREADMAN, VBLANK, IOMAN, MODLOAD, ROMDRV, STDIO, SIFMAN, IGREETING, SIFCMD, REBOOT, LOADFILE, CDVDMAN, CDVDFSV, SIFINIT, FILEIO, SECRMAN, and EESYNC. IOPBTCON2 separately lists 24 modules.
 
-LOADCORE is ROM offset `0x20070`, size `0x257D`; the live `Module_Manager` export-name/table begins at IOP RAM `0x1C60`. Since the HLE staging log places the next module cursor at `0x1500`, `0x1C60` lies at offset `0x760` within a possible LOADCORE load. This is a strong mapping hypothesis, not yet proven; compare the LOADCORE payload against RAM[0x1500..] before attributing the object.
+## LOADCORE callback-dispatch loop: RAM[0x04] is not a lock
 
-Remaining retail stall: RAM[0x04] stays `0x1C60` (Module_Manager), EE keeps polling SIF SMFLAG index 4 as zero, and no SIF DMA transfers occur. The next diagnostics capture IOP writes to RAM[0x04]/RAM[0x58]/the Module_Manager table and dump the active PC window plus all relevant GPRs.
+The extracted LOADCORE ELF layout is now known: its PT_LOAD segment has file offset \`0xA0\`, VMA \`0x0\`, file size \`0x1C70\`, and memory size \`0x1CD4\`. Its \`.text\` section is VMA \`0x0\`/size \`0x1C30\`; \`.rodata\` is VMA \`0x1C30\`/size \`0x30\`; \`.data\` begins at VMA \`0x1C60\`. The \`Module_Manager\` export table at LOADCORE file offset \`0x1CD0\` maps to ELF VMA \`0x1C30\`; with the observed load bias \`+0x30\`, it lands exactly at IOP RAM \`0x1C60\`. Its function pointers are likewise relocated by \`+0x30\`. This identifies RAM[0x04] = \`0x1C60\` as a valid Module_Manager export-table pointer, not a flag that should be cleared.
+
+The live code at PC \`0x568\` is LOADCORE's callback-dispatch loop. It walks 8-byte entries, tests the low two bits of each callback pointer against a phase counter, and advances through the list until a null entry. The runtime memory dump reveals that several instructions present in the original LOADCORE \`.text\` are zero/NOP in live IOP RAM:
+- \`0x520\`: expected \`sw zero,0x58(s8)\`; runtime \`nop\` (the phase counter remains \`0x1D\`)
+- \`0x550\`: expected \`addu s0,s2,zero\`; runtime \`nop\` (the list cursor remains at \`0x04\`)
+- \`0x560\`: expected \`andi v1,a2,3\`; runtime \`nop\`
+- \`0x590\`: expected \`addiu s0,s0,8\`; runtime \`nop\` (the list cursor never advances)
+- \`0x5A0\`: expected \`addiu s1,s1,8\`; runtime \`nop\`
+
+Consequently, the live code repeatedly reads RAM[0x04] = \`0x1C60\` and RAM[0x58] = \`0x1D\`; this is not a wait for Module_Manager to clear its pointer. The missing instructions prevent the callback dispatcher from progressing. The original LOADCORE ELF contains the correct instructions at these offsets, so the immediate defect is a mismatch between the ROM module image and the live RAM image. The latest trace change watches writes to this code window and to the \`0x20000..0x200FF\` boot-config buffer to identify whether the words are skipped during load or overwritten later.
+
+On the EE side, disassembly at \`0x1151D0\` confirms a tight loop that calls \`SifGetReg(4)\`, masks with \`0x00020000\`, and repeats while the result is zero. This is the CMDINIT wait; it remains blocked because the IOP bootstrap has not completed the LOADCORE callback-dispatch phase. No SIF DMA transfers are observed.
 
 ## Exact evidence required for the next fix
 
