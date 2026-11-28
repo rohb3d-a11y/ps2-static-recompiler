@@ -4521,12 +4521,17 @@ static int run_build(const std::string& out_dir, const std::string& recomp_path,
     cmd += shell_quote(c_path) + " ";
     if (use_d3d11) cmd += shell_quote(gs_path) + " d3d11.lib d3dcompiler.lib user32.lib ";
     cmd += "/Fe:" + shell_quote(exe_path);
+    std::cout << "Building   : " << cmd << "\n";
+    const int raw_status = std::system(cmd.c_str());
+    const int rc = normalize_system_status(raw_status);
+    if (rc != 0) std::cerr << "build failed with exit code " << rc << "\n";
+    return rc;
 #else
     (void)gs_path;
     if (use_d3d11) {
         std::cerr << "[warn] --d3d11 is Windows-only; building with -DPS2_NO_GS on non-Windows host.\n";
     }
-    std::string exe_path = (fs::path(out_dir) / "ps2_runner").string();
+    const std::string exe_path = (fs::path(out_dir) / "ps2_runner").string();
     std::vector<std::string> sources;
     sources.push_back(recomp_path);
     sources.insert(sources.end(), parts.begin(), parts.end());
@@ -4564,11 +4569,6 @@ static int run_build(const std::string& out_dir, const std::string& recomp_path,
     std::cout << "[build] executable: " << exe_path << "\n";
     return 0;
 #endif
-    std::cout << "Building   : " << cmd << "\n";
-    int raw_status = std::system(cmd.c_str());
-    int rc = normalize_system_status(raw_status);
-    if (rc != 0) std::cerr << "build failed with exit code " << rc << "\n";
-    return rc;
 }
 
 static int run_exe(const std::string& out_dir, const std::string& elf_path,
