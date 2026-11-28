@@ -17,6 +17,10 @@ on:
       - "tests/test_runtime_tracing.py"
       - "tests/sif_dma_runtime_harness.c"
       - "tools/iop_bios_probe.c"
+      - "tools/dump_iop_boot_config.py"
+      - "tools/disassemble_iopboot.py"
+      - "tests/iop_cpu_harness.c"
+      - "tests/test_iopbtconf_compare.py"
       - "diagnostics/retail-iop-boot-handoff.md"
       - ".github/workflows/retail-elf-probe.yml"
   pull_request:
