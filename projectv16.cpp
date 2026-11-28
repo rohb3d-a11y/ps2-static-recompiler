@@ -1369,11 +1369,14 @@ void hw_write128(u32 vaddr, R128 v);
         if ((u64)p + sizeof(T) <= PS2_RAM_SIZE) { T v; memcpy(&v, ps2_ram + p, sizeof v); return v; } \
         return (T)hw_read(a, SZ); \
     }
+static inline void ps2_ram_write_mark(void) {
+    if (++g_ps2_ram_write_generation == 0u) g_ps2_ram_write_generation = 1u;
+}
 #define DEF_WR(N, T, SZ) \
     static inline void wr##N(u32 a, T v) { \
         if (PS2_IS_SPR(a)) { hw_write(a, v, SZ); return; } \
         u32 p = PS2_PHYS(a); \
-        if ((u64)p + sizeof(T) <= PS2_RAM_SIZE) { memcpy(ps2_ram + p, &v, sizeof v); return; } \
+        if ((u64)p + sizeof(T) <= PS2_RAM_SIZE) { memcpy(ps2_ram + p, &v, sizeof v); ps2_ram_write_mark(); return; } \
         hw_write(a, v, SZ); \
     }
 DEF_RD(8, u8, 1)   DEF_RD(16, u16, 2)   DEF_RD(32, u32, 4)   DEF_RD(64, u64, 8)
@@ -1391,7 +1394,7 @@ static inline void wr128(u32 a, R128 v) {
     u32 al = a & ~15u;
     if (PS2_IS_SPR(al)) { hw_write128(al, v); return; }
     u32 p = PS2_PHYS(al);
-    if ((u64)p + 16 <= PS2_RAM_SIZE) { memcpy(ps2_ram + p, &v, 16); return; }
+    if ((u64)p + 16 <= PS2_RAM_SIZE) { memcpy(ps2_ram + p, &v, 16); ps2_ram_write_mark(); return; }
     hw_write128(al, v);
 }
 
@@ -1770,6 +1773,9 @@ static u64 g_ee_instruction_count = 0;
 static u32 g_ps2_call_depth = 0;
 static u32 g_syscall_count = 0, g_exception_count = 0, g_mmio_trace_count = 0;
 static u32 g_findaddress_trace_count = 0;
+static u64 g_ps2_ram_write_generation = 1u;
+static u64 g_findaddress_cache_clock = 0u;
+static u64 g_findaddress_cache_builds = 0u, g_findaddress_cache_hits = 0u;
 #define PS2_TRACE_EVENT_LIMIT 512u
 #define PS2_MMIO_HOT_SLOTS 128u
 typedef struct {
@@ -2146,7 +2152,11 @@ static u32 ps2_mem_read32(u32 addr) {
 }
 static void ps2_mem_write32(u32 addr, u32 value) {
     u8* p = NULL;
-    if (ps2_mem_span(addr, 4, &p)) memcpy(p, &value, 4);
+    if (ps2_mem_span(addr, 4, &p)) {
+        memcpy(p, &value, 4);
+        const uintptr_t dst = (uintptr_t)p, ram_begin = (uintptr_t)ps2_ram;
+        if (dst >= ram_begin && dst + 4u <= ram_begin + PS2_RAM_SIZE) ps2_ram_write_mark();
+    }
 }
 
 static Ps2Thread* ps2_find_thread(u32 id) {
@@ -2186,35 +2196,82 @@ static u32 ps2_normalize_kernel_alias(u32 addr) {
     return addr;
 }
 
-static const u8* ps2_find_word_bytes(const u8* data, size_t bytes, u32 target) {
-    /* FindAddress compares complete stored words, not bytes. The old memchr
-       loop examined every occurrence of the target's low byte (often common
-       in code/data) and could become extremely expensive when the game
-       repeatedly searched large mirrored EE ranges. Scan aligned words
-       directly so each candidate is tested exactly once. */
-    if (!data || bytes < 4u) return NULL;
+typedef struct {
+    u32 target;
+    u32* offsets;
+    size_t count;
+    u64 generation;
+    u64 last_used;
+    int valid;
+} Ps2FindAddressIndex;
 
-    const uintptr_t raw = (uintptr_t)data;
-    const uintptr_t aligned = (raw + 3u) & ~(uintptr_t)3u;
-    const size_t skip = (size_t)(aligned - raw);
-    if (skip > bytes || bytes - skip < 4u) return NULL;
+#define PS2_FINDADDRESS_CACHE_SLOTS 16u
+static Ps2FindAddressIndex g_findaddress_cache[PS2_FINDADDRESS_CACHE_SLOTS];
 
-    const u8* cursor = (const u8*)aligned;
-    const u8* limit = data + bytes - 3u;
-    while (cursor < limit) {
-        u32 entry;
-        memcpy(&entry, cursor, sizeof(entry));
-        if (entry == target) return cursor;
-        cursor += 4u;
+static Ps2FindAddressIndex* ps2_findaddress_index(u32 target) {
+    Ps2FindAddressIndex* slot = NULL;
+    Ps2FindAddressIndex* oldest = &g_findaddress_cache[0];
+    for (size_t i = 0; i < PS2_FINDADDRESS_CACHE_SLOTS; ++i) {
+        Ps2FindAddressIndex* candidate = &g_findaddress_cache[i];
+        if (candidate->valid && candidate->target == target &&
+            candidate->generation == g_ps2_ram_write_generation) {
+            candidate->last_used = ++g_findaddress_cache_clock;
+            ++g_findaddress_cache_hits;
+            return candidate;
+        }
+        if (candidate->valid && candidate->target == target) slot = candidate;
+        if (!candidate->valid) {
+            if (!slot) slot = candidate;
+        } else if (candidate->last_used < oldest->last_used) {
+            oldest = candidate;
+        }
     }
-    return NULL;
+    if (!slot) slot = oldest;
+    free(slot->offsets);
+    memset(slot, 0, sizeof(*slot));
+
+    size_t count = 0;
+    for (size_t off = 0; off + sizeof(u32) <= PS2_RAM_SIZE; off += 4u) {
+        u32 value;
+        memcpy(&value, ps2_ram + off, sizeof(value));
+        if (value == target) ++count;
+    }
+    if (count > SIZE_MAX / sizeof(u32)) return NULL;
+    u32* offsets = count ? (u32*)malloc(count * sizeof(u32)) : NULL;
+    if (count && !offsets) return NULL;
+
+    size_t out = 0;
+    for (size_t off = 0; off + sizeof(u32) <= PS2_RAM_SIZE; off += 4u) {
+        u32 value;
+        memcpy(&value, ps2_ram + off, sizeof(value));
+        if (value == target) offsets[out++] = (u32)off;
+    }
+
+    slot->target = target;
+    slot->offsets = offsets;
+    slot->count = count;
+    slot->generation = g_ps2_ram_write_generation;
+    slot->last_used = ++g_findaddress_cache_clock;
+    slot->valid = 1;
+    ++g_findaddress_cache_builds;
+    return slot;
+}
+
+static size_t ps2_findaddress_lower_bound(const u32* values, size_t count, u64 needle) {
+    size_t first = 0, last = count;
+    while (first < last) {
+        size_t mid = first + (last - first) / 2u;
+        if ((u64)values[mid] < needle) first = mid + 1u;
+        else last = mid;
+    }
+    return first;
 }
 
 u32 ps2_find_address(u32 start, u32 end, u32 target) {
-    /* FindAddress scans guest words in virtual-address order. Skip unmapped
-       holes rather than issuing MMIO fallback reads. Several virtual windows
-       mirror the same physical EE RAM; remember scanned physical spans so a
-       not-found search does not re-read the same 32 MiB through each alias. */
+    /* FindAddress enumerates every occurrence of a pointer by calling again
+       with previous_result+4. A full 32 MiB scan on every call is quadratic.
+       Index matching physical offsets once per target and RAM write generation,
+       then use binary search while preserving virtual alias ordering. */
     if (start > UINT32_MAX - 3u) return 0;
     u64 cursor = ((u64)start + 3u) & ~3ull;
     const u64 limit = (u64)end & ~3ull;
@@ -2227,9 +2284,8 @@ u32 ps2_find_address(u32 start, u32 end, u32 target) {
         { 0x80000000ull, 0x82000000ull, 0x00000000u },
         { 0xA0000000ull, 0xA2000000ull, 0x00000000u },
     };
-    typedef struct { u64 begin, end; } PhysSpan;
-    PhysSpan scanned[5];
-    size_t scanned_count = 0;
+    Ps2FindAddressIndex* index = ps2_findaddress_index(target);
+    if (!index) return 0;
 
     for (size_t r = 0; r < sizeof(regions) / sizeof(regions[0]) && cursor < limit; ++r) {
         if (cursor >= regions[r].end) continue;
@@ -2238,53 +2294,9 @@ u32 ps2_find_address(u32 start, u32 end, u32 target) {
         if (cursor >= stop) continue;
         const u64 phys_begin = (u64)regions[r].phys_begin + (cursor - regions[r].begin);
         const u64 phys_end = phys_begin + (stop - cursor);
-        u64 gap_cursor = phys_begin;
-
-        /* Scan only physical intervals not already visited through an earlier
-           virtual alias. Convert a match back to this region's virtual address. */
-        for (size_t i = 0; i < scanned_count && gap_cursor < phys_end; ++i) {
-            if (scanned[i].end <= gap_cursor) continue;
-            if (scanned[i].begin >= phys_end) break;
-            if (scanned[i].begin > gap_cursor) {
-                const u64 gap_end = scanned[i].begin < phys_end ? scanned[i].begin : phys_end;
-                const u8* found = ps2_find_word_bytes(ps2_ram + (size_t)gap_cursor,
-                                                       (size_t)(gap_end - gap_cursor), target);
-                if (found)
-                    return (u32)(regions[r].begin + (u64)(found - ps2_ram) - regions[r].phys_begin);
-            }
-            if (scanned[i].end > gap_cursor)
-                gap_cursor = scanned[i].end < phys_end ? scanned[i].end : phys_end;
-        }
-        if (gap_cursor < phys_end) {
-            const u8* found = ps2_find_word_bytes(ps2_ram + (size_t)gap_cursor,
-                                                   (size_t)(phys_end - gap_cursor), target);
-            if (found)
-                return (u32)(regions[r].begin + (u64)(found - ps2_ram) - regions[r].phys_begin);
-        }
-
-        /* Add this region's physical span to a tiny sorted/merged interval set. */
-        PhysSpan all[6];
-        size_t count = scanned_count;
-        for (size_t i = 0; i < scanned_count; ++i) all[i] = scanned[i];
-        all[count++] = (PhysSpan){phys_begin, phys_end};
-        for (size_t i = 1; i < count; ++i) {
-            PhysSpan value = all[i];
-            size_t j = i;
-            while (j > 0 && all[j - 1].begin > value.begin) {
-                all[j] = all[j - 1];
-                --j;
-            }
-            all[j] = value;
-        }
-        scanned_count = 0;
-        for (size_t i = 0; i < count; ++i) {
-            if (scanned_count && all[i].begin <= scanned[scanned_count - 1].end) {
-                if (all[i].end > scanned[scanned_count - 1].end)
-                    scanned[scanned_count - 1].end = all[i].end;
-            } else {
-                scanned[scanned_count++] = all[i];
-            }
-        }
+        const size_t found = ps2_findaddress_lower_bound(index->offsets, index->count, phys_begin);
+        if (found < index->count && (u64)index->offsets[found] < phys_end)
+            return (u32)(regions[r].begin + ((u64)index->offsets[found] - regions[r].phys_begin));
         cursor = stop;
     }
     return 0;
