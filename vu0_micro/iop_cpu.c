@@ -30,9 +30,21 @@ static void reg_write(IOPCPU *cpu, unsigned index, uint32_t value) {
     if (index != 0u) cpu->r[index & 31u] = value;
 }
 
-static int iop_physical(uint32_t address, uint32_t *physical) {
-    if (address >= 0x80000000u && address < 0xC0000000u) {
-        *physical = address & 0x1FFFFFFFu;
+static int iop_physical(const IOPCPU *cpu, uint32_t address, uint32_t *physical) {
+    if (!cpu || !physical) return 0;
+    if (address >= 0x80000000u && address < 0xC0000000u)
+        address &= 0x1FFFFFFFu;
+
+    /* The IOP exposes its 2 MiB RAM through an 8 MiB physical window.
+       The upper 6 MiB mirror the installed RAM, as on retail hardware. */
+    if (address < 0x00800000u) {
+        const uint32_t ram_size = (uint32_t)cpu->ram_size;
+        if (ram_size == 0u) return 0;
+        if ((ram_size & (ram_size - 1u)) == 0u)
+            address &= ram_size - 1u;
+        else if ((uint64_t)address >= cpu->ram_size)
+            return 0;
+        *physical = address;
         return 1;
     }
     if (address < 0x20000000u) {
@@ -234,7 +246,7 @@ static int bus_read(IOPCPU *cpu, uint32_t address, unsigned width, uint32_t *val
         return 1;
     }
     if (iop_internal_read(cpu, address, width, value)) return 1;
-    if (!iop_physical(address, &physical)) return 0;
+    if (!iop_physical(cpu, address, &physical)) return 0;
 
     /* Fallback for unimplemented registers in the IOP hardware window. */
     if (physical >= 0x1F801000u && physical < 0x1F803000u &&
@@ -263,7 +275,7 @@ static int bus_write(IOPCPU *cpu, uint32_t address, unsigned width, uint32_t val
     if (!cpu || (width != 1u && width != 2u && width != 4u)) return 0;
     if (cpu->bus.write && cpu->bus.write(cpu->bus.opaque, address, width, value)) return 1;
     if (iop_internal_write(cpu, address, width, value)) return 1;
-    if (!iop_physical(address, &physical)) return 0;
+    if (!iop_physical(cpu, address, &physical)) return 0;
 
     /* Keep unimplemented IOP register writes observable on subsequent reads. */
     if (physical >= 0x1F801000u && physical < 0x1F803000u &&
