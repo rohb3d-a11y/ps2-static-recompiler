@@ -96,6 +96,52 @@ def main() -> int:
             print("FindAddress focused trace output:\\n" + alias_run.stdout)
             raise SystemExit("FindAddress focused trace omitted its input arguments or result")
 
+        # FindAddress is an enumerator: repeated calls advance through virtual aliases.
+        # Its target index must be reused until an EE RAM write changes the contents.
+        indexed_elf = work / "find_address_index.elf"
+        indexed_words = [
+            0x24040004,       # addiu a0,zero,4
+            0x3C058008,       # lui a1,0x8008
+            0x3C060010,       # lui a2,0x0010
+            0x34C60100,       # ori a2,a2,0x0100
+            0x24030083, 0x0000000C,
+            0x24840004,       # addiu a0,v0,4 -> next virtual occurrence
+            0x3C058008, 0x3C060010, 0x34C60100,
+            0x24030083, 0x0000000C,
+            0x24840004,
+            0x3C058008, 0x3C060010, 0x34C60100,
+            0x24030083, 0x0000000C,
+            0x3C080010,       # mutate first physical occurrence at 0x00100100
+            0x35080100,
+            0x3C09DEAD,
+            0x3529BEEF,
+            0xAD090000,       # sw t1,0(t0) -> invalidates cached target index
+            0x24840004,       # continue after 0x30100100
+            0x3C058008, 0x3C060010, 0x34C60100,
+            0x24030083, 0x0000000C,
+            0x03E00008, 0,
+        ]
+        indexed_words += [0] * ((0x100 - len(indexed_words) * 4) // 4)
+        indexed_words += [0x00100100]  # target occurrence 1
+        indexed_words += [0] * ((0x140 - 0x104) // 4)
+        indexed_words += [0x00100100]  # target occurrence 2
+        make_elf(indexed_words, indexed_elf)
+        indexed_out = work / "find_address_index_out"
+        run([translator, indexed_elf, "-o", indexed_out], cwd=ROOT)
+        indexed_runner = work / "find_address_index_runner"
+        run([gcc, "-std=c11", "-O2", "-DPS2_NO_GS", "-I", indexed_out,
+             *generated_sources(indexed_out), "-lm", "-o", indexed_runner], cwd=ROOT)
+        indexed_run = run([indexed_runner, indexed_elf, "--trace-syscalls"],
+                          cwd=ROOT, capture=True)
+        for expected in ("result=00100100", "result=20100100",
+                         "result=30100100", "result=30100140"):
+            if expected not in indexed_run.stdout:
+                print("FindAddress index trace output:\\n" + indexed_run.stdout)
+                raise SystemExit(f"FindAddress alias enumeration/cache invalidation missed {expected}")
+        if "findaddress-index builds=2 hits=3" not in indexed_run.stdout:
+            print("FindAddress index metrics:\\n" + indexed_run.stdout)
+            raise SystemExit("FindAddress cache did not reuse its index or invalidate after an EE RAM write")
+
         # MTC0 EPC; ERET; the target returns. ERET must be traced with source and target PCs.
         eret_elf = work / "eret.elf"
         words = [

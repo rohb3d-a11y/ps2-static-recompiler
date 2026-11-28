@@ -3321,6 +3321,10 @@ int main(int argc, char** argv) {
     fprintf(stderr, "[ps2] run finished: unimplemented=%u unmapped-mmio=%u strict=%d syscalls=%u exceptions=%u traced-mmio=%u\\n",
             g_unimpl_count, g_hw_unmapped_count, g_strict_mode,
             g_syscall_count, g_exception_count, g_mmio_trace_count);
+    fprintf(stderr, "[ps2] findaddress-index builds=%llu hits=%llu generation=%llu\\n",
+            (unsigned long long)g_findaddress_cache_builds,
+            (unsigned long long)g_findaddress_cache_hits,
+            (unsigned long long)g_ps2_ram_write_generation);
     ps2_trace_mmio_hotspots();
     free(g_iop_bios);
     g_iop_bios = NULL;
