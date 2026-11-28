@@ -18,6 +18,7 @@ on:
       - tests/run_tests.py
       - tests/runtime_harness.c
       - tests/runtime_syscall_harness.c
+      - tests/gs_gif_harness.cpp
       - tests/find_address_leaf_harness.c
       - .github/workflows/retail-elf-probe.yml
 
