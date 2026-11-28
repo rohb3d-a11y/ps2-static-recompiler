@@ -3740,9 +3740,18 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
     u32 exceptions = 0u;
     const int interleaved = phase && strcmp(phase, "interleaved") == 0;
     if (!g_iop_initialized || instruction_budget == 0u) return 0u;
+    if (g_iop_trace && !interleaved) {
+        u32 initial_word4 = 0u;
+        memcpy(&initial_word4, g_sif.iop_ram + 0x04u, sizeof(initial_word4));
+        fprintf(stderr, "[iop:handoff-watch-init] phase=%s word4=%08X\\n",
+                phase ? phase : "run", initial_word4);
+    }
     while (executed < instruction_budget) {
         u32 pc = g_iop_cpu.pc;
         u32 pre_regs[32];
+        u32 word4_before_instruction = 0u;
+        memcpy(&word4_before_instruction, g_sif.iop_ram + 0x04u,
+               sizeof(word4_before_instruction));
         if (g_iop_trace) memcpy(pre_regs, g_iop_cpu.r, sizeof(pre_regs));
         /* The BIOS clears and builds its low-memory boot workspace before
            entering IOPBOOT. Stage the real ROM config only when the IOPBOOT
@@ -3759,8 +3768,16 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
                 }
                 fputc('\n', stderr);
             }
-            if (config_pointer == 0x00020020u)
+            if (config_pointer == 0x00020020u) {
+                const u32 before_stage = word4_before_instruction;
                 g_iop_boot_config_staged = ps2_iop_stage_boot_config();
+                u32 after_stage = 0u;
+                memcpy(&after_stage, g_sif.iop_ram + 0x04u, sizeof(after_stage));
+                if (g_iop_trace && before_stage != after_stage)
+                    fprintf(stderr, "[iop:handoff-word4-stage-change] before=%08X after=%08X staged=%d\\n",
+                            before_stage, after_stage, g_iop_boot_config_staged);
+                word4_before_instruction = after_stage;
+            }
         }
         IOPStepResult result = iop_cpu_step(&g_iop_cpu);
         ++executed;
@@ -3883,6 +3900,20 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
         if (!interleaved || (executed & 7u) == 0u) {
             iop_dma_service(&g_iop_dma);
             ps2_ee_sif_dma_service();
+        }
+        if (g_iop_trace && !interleaved) {
+            u32 word4_after_instruction = 0u;
+            memcpy(&word4_after_instruction, g_sif.iop_ram + 0x04u,
+                   sizeof(word4_after_instruction));
+            if (word4_after_instruction != word4_before_instruction) {
+                fprintf(stderr,
+                    "[iop:handoff-word4-change] n=%llu pc=%08X ins=%08X before=%08X after=%08X "
+                    "v0=%08X v1=%08X a0=%08X a1=%08X s0=%08X sp=%08X\\n",
+                    (unsigned long long)executed, pc, g_iop_cpu.last_instruction,
+                    word4_before_instruction, word4_after_instruction,
+                    g_iop_cpu.r[2], g_iop_cpu.r[3], g_iop_cpu.r[4],
+                    g_iop_cpu.r[5], g_iop_cpu.r[16], g_iop_cpu.r[29]);
+            }
         }
         if (result == IOP_STEP_OK) continue;
         if (result == IOP_STEP_EXCEPTION) {

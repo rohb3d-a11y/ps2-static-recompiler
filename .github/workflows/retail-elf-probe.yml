@@ -17,6 +17,8 @@ on:
       - tests/test_runtime_tracing.py
       - tools/dump_mips_window.py
       - tools/dump_iop_boot_config.py
+      - tools/disassemble_iopboot.py
+      - tests/test_iopboot_disasm.py
       - tests/test_runtime_tracing.py
       - tests/run_tests.py
       - tests/runtime_harness.c
@@ -65,6 +67,7 @@ jobs:
         if: hashFiles('scph77001-us.bin') != ''
         run: |
           python3 tools/dump_iop_boot_config.py scph77001-us.bin | tee iop-bios-romdir.txt
+          python3 tools/disassemble_iopboot.py scph77001-us.bin | tee iopboot-disasm.txt
 
       - name: Disassemble FindAddress caller window
         run: |
@@ -123,6 +126,7 @@ jobs:
             retail-elf-trace.log
             retail-findaddress-disasm.txt
             iop-bios-romdir.txt
+            iopboot-disasm.txt
           if-no-files-found: warn
           retention-days: 3
 

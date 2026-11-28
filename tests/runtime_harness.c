@@ -39,6 +39,22 @@ int main(void) {
         if (ps2_runtime_get_unmapped_count() != before) return 68;
     }
 
+    /* EE physical 0x1C000000 window is a direct alias of IOP RAM. */
+    {
+        u8 *iop_ram = ps2_runtime_iop_ram_test_ptr();
+        u32 actual = 0u;
+        if (!iop_ram) return 69;
+        memset(iop_ram + 4u, 0, sizeof(actual));
+        hw_write(0x1C000004u, 0x00001C60u, 4);
+        memcpy(&actual, iop_ram + 4u, sizeof(actual));
+        if (actual != 0x00001C60u || hw_read(0x1C000004u, 4) != 0x00001C60u)
+            return 70;
+        hw_write(0x1C000004u, 0u, 4);
+        memcpy(&actual, iop_ram + 4u, sizeof(actual));
+        if (actual != 0u) return 71;
+        puts("EE-to-IOP direct RAM window: PASS");
+    }
+
     /* Scratchpad overrun must be contained, not access outside 16 KiB. */
     hw_write(0x70003FFCu, 0x1122334455667788ull, 8);
     if (hw_read(0x70003FFCu, 8) != 0) return 12;
