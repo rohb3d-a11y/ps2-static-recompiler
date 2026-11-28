@@ -2335,6 +2335,8 @@ static Ps2FindAddressIndex* ps2_findaddress_index(u32 target) {
     slot->last_used = ++g_findaddress_cache_clock;
     slot->valid = 1;
     ++g_findaddress_cache_builds;
+    fprintf(stderr, "[ps2] findaddress-index target=%08X ee=%zu iop=%zu spr=%zu\\n",
+            target, slot->count, slot->iop_count, slot->spr_count);
     return slot;
 }
 static size_t ps2_findaddress_lower_bound(const u32* values, size_t count, u64 needle) {
