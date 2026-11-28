@@ -3538,17 +3538,24 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
                 const unsigned rt = (ins >> 16) & 31u;
                 const u32 signed_imm = (ins & 0x8000u) ? (ins | 0xFFFF0000u) : (ins & 0xFFFFu);
                 const u32 ea = pre_regs[rs] + signed_imm;
-                const u32 physical = ea & 0x1FFFFFFFu;
-                const u32 ram_offset = physical < 0x00800000u
-                    ? physical & (SIF_IOP_RAM_SIZE - 1u) : 0xFFFFFFFFu;
+                const u32 bus_physical = ea & 0x1FFFFFFFu;
+                const u32 ram_offset = bus_physical < 0x00800000u
+                    ? bus_physical & (SIF_IOP_RAM_SIZE - 1u) : 0xFFFFFFFFu;
                 if (ram_offset == 0x58u || ram_offset == 0x1CC0u) {
-                    u32 observed = 0u;
-                    memcpy(&observed, g_sif.iop_ram + ram_offset, sizeof(observed));
-                    fprintf(stderr,
-                        "[iop:watched-store] pc=%08X ins=%08X ea=%08X phys=%08X offset=%08X "
-                        "base=%08X rt=%u value=%08X memory=%08X\n",
-                        pc, ins, ea, physical, ram_offset, pre_regs[rs], rt,
-                        pre_regs[rt], observed);
+                    static u64 watched_store_count = 0u;
+                    ++watched_store_count;
+                    /* The BIOS wait loop repeatedly writes the same two words.
+                       Keep the trace bounded while preserving its first events
+                       and periodic samples for long-running diagnostics. */
+                    if (watched_store_count <= 16u || (watched_store_count % 65536u) == 0u) {
+                        u32 observed = 0u;
+                        memcpy(&observed, g_sif.iop_ram + ram_offset, sizeof(observed));
+                        fprintf(stderr,
+                            "[iop:watched-store] n=%llu pc=%08X ins=%08X ea=%08X phys=%08X offset=%08X "
+                            "base=%08X rt=%u value=%08X memory=%08X\n",
+                            (unsigned long long)watched_store_count, pc, ins, ea, ram_offset,
+                            ram_offset, pre_regs[rs], rt, pre_regs[rt], observed);
+                    }
                 }
             }
         }
