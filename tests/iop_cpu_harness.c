@@ -133,6 +133,14 @@ static void test_iop_scratchpad_mapping(void) {
         0x8D0A0000u, /* lw t2,0(t0) */
         0xAC0A0100u, /* sw t2,0x0100(zero) */
 
+        0x3C08FFFEu, /* lui t0,0xfffe */
+        0x35080144u, /* ori t0,t0,0x0144 */
+        0x3C091F80u, /* lui t1,0x1f80 */
+        0x35290000u, /* ori t1,t1,0 */
+        0xAD090000u, /* sw t1,0(t0): second scratchpad mapping register */
+        0x8D0A0000u, /* lw t2,0(t0) */
+        0xAC0A0114u, /* sw t2,0x0114(zero) */
+
         0x3C081F80u, /* lui t0,0x1f80 */
         0x35080000u, /* ori t0,t0,0 */
         0x3C091234u, /* lui t1,0x1234 */
@@ -177,6 +185,8 @@ static void test_iop_scratchpad_mapping(void) {
     assert(value == 0xCAFEBABEu);
     memcpy(&value, ram + 0x110u, sizeof(value));
     assert(value == 0xCAFEBABEu);
+    memcpy(&value, ram + 0x114u, sizeof(value));
+    assert(value == 0x1F800000u);
 }
 
 static void test_iop_kseg1_internal_irq_register(void) {
