@@ -138,6 +138,17 @@ Important mapping warning: the disassembly at RESET-relative offset 0x134 is pri
 
 The BIOS ROMDIR also reports `IOPBOOT` at offset 0x4A000, size 0x1160, distinct from RESET. The ROM-mapped IOPBOOT stub and RESET module must not be conflated.
 
+## RESET entry dispatch and first-stage call targets
+
+Disassembly of the actual RESET payload shows a concrete early boot path:
+
+- At RESET offset 0x000, the code reads CP0 register 15 (PRID), compares it with 89, and dispatches to `0xBFC02000` when PRID < 89 or `0xBFC00800` otherwise.
+- The `0xBFC00800` path initializes CP0 configuration/status and sets the IOP stack to `0x70003FF0`. It calls `0x9FC41000`, which is the KSEG0 alias of BIOS ROM offset `0x00041000`; ROMDIR identifies that module as RDRAM (size 0x3044).
+- After the RDRAM call, the code computes `0x9FC00C00` (KSEG0 alias of RESET offset 0xC00) and calls it. This gives a concrete next-stage target for the IOP BIOS probe.
+- The alternative `0xBFC02000` path reads CP0 PRID again, examines `0xBF801450` bit 3 on one branch, applies two ROM-resident patch tables at RESET offsets 0x24E4 and 0x259C, writes a selector byte to `0xBF802070`, and then clears general/CP0 state.
+
+The IOP BIOS probe should now be checked against these addresses: first whether the observed PRID selects the 0x800 or 0x2000 path, then whether the RDRAM call at 0x9FC41000 returns, and finally whether execution reaches 0x9FC00C00. This is more specific than treating PC 0x134/0x558 traces as if they were necessarily the reset entry path.
+
 ## Exact evidence required for the next fix
 
 Use the next successful retail workflow artifact to capture:
