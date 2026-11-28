@@ -1,4 +1,103 @@
 
+=== MIPS window around 0x00113274 ===
+   0x001131B4: 0000000C  syscall
+   0x001131B8: 03E00008  jr $ra
+   0x001131BC: 00000000  sll $zero,$zero,0
+   0x001131C0: 24030072  addiu $v1,$zero,0x0072 (114)
+   0x001131C4: 0000000C  syscall
+   0x001131C8: 03E00008  jr $ra
+   0x001131CC: 00000000  sll $zero,$zero,0
+   0x001131D0: 24030073  addiu $v1,$zero,0x0073 (115)
+   0x001131D4: 0000000C  syscall
+   0x001131D8: 03E00008  jr $ra
+   0x001131DC: 00000000  sll $zero,$zero,0
+   0x001131E0: 24030074  addiu $v1,$zero,0x0074 (116)
+   0x001131E4: 0000000C  syscall
+   0x001131E8: 03E00008  jr $ra
+   0x001131EC: 00000000  sll $zero,$zero,0
+   0x001131F0: 24030075  addiu $v1,$zero,0x0075 (117)
+   0x001131F4: 0000000C  syscall
+   0x001131F8: 03E00008  jr $ra
+   0x001131FC: 00000000  sll $zero,$zero,0
+   0x00113200: 24030076  addiu $v1,$zero,0x0076 (118)
+   0x00113204: 0000000C  syscall
+   0x00113208: 03E00008  jr $ra
+   0x0011320C: 00000000  sll $zero,$zero,0
+   0x00113210: 2403FF8A  addiu $v1,$zero,0xFF8A (-118)
+   0x00113214: 0000000C  syscall
+   0x00113218: 03E00008  jr $ra
+   0x0011321C: 00000000  sll $zero,$zero,0
+   0x00113220: 24030077  addiu $v1,$zero,0x0077 (119)
+   0x00113224: 0000000C  syscall
+   0x00113228: 03E00008  jr $ra
+   0x0011322C: 00000000  sll $zero,$zero,0
+   0x00113230: 2403FF89  addiu $v1,$zero,0xFF89 (-119)
+   0x00113234: 0000000C  syscall
+   0x00113238: 03E00008  jr $ra
+   0x0011323C: 00000000  sll $zero,$zero,0
+   0x00113240: 24030078  addiu $v1,$zero,0x0078 (120)
+   0x00113244: 0000000C  syscall
+   0x00113248: 03E00008  jr $ra
+   0x0011324C: 00000000  sll $zero,$zero,0
+   0x00113250: 2403FF88  addiu $v1,$zero,0xFF88 (-120)
+   0x00113254: 0000000C  syscall
+   0x00113258: 03E00008  jr $ra
+   0x0011325C: 00000000  sll $zero,$zero,0
+   0x00113260: 24030079  addiu $v1,$zero,0x0079 (121)
+   0x00113264: 0000000C  syscall
+   0x00113268: 03E00008  jr $ra
+   0x0011326C: 00000000  sll $zero,$zero,0
+   0x00113270: 2403007A  addiu $v1,$zero,0x007A (122)
+>> 0x00113274: 0000000C  syscall
+   0x00113278: 03E00008  jr $ra
+   0x0011327C: 00000000  sll $zero,$zero,0
+   0x00113280: 2403007B  addiu $v1,$zero,0x007B (123)
+   0x00113284: 0000000C  syscall
+   0x00113288: 03E00008  jr $ra
+   0x0011328C: 00000000  sll $zero,$zero,0
+   0x00113290: 2403007C  addiu $v1,$zero,0x007C (124)
+   0x00113294: 0000000C  syscall
+   0x00113298: 03E00008  jr $ra
+   0x0011329C: 00000000  sll $zero,$zero,0
+   0x001132A0: 2403007D  addiu $v1,$zero,0x007D (125)
+   0x001132A4: 0000000C  syscall
+   0x001132A8: 03E00008  jr $ra
+   0x001132AC: 00000000  sll $zero,$zero,0
+   0x001132B0: 2403007E  addiu $v1,$zero,0x007E (126)
+   0x001132B4: 0000000C  syscall
+   0x001132B8: 03E00008  jr $ra
+   0x001132BC: 00000000  sll $zero,$zero,0
+   0x001132C0: 2403007F  addiu $v1,$zero,0x007F (127)
+   0x001132C4: 0000000C  syscall
+   0x001132C8: 03E00008  jr $ra
+   0x001132CC: 00000000  sll $zero,$zero,0
+   0x001132D0: 24030082  addiu $v1,$zero,0x0082 (130)
+   0x001132D4: 0000000C  syscall
+   0x001132D8: 03E00008  jr $ra
+   0x001132DC: 00000000  sll $zero,$zero,0
+   0x001132E0: 3C020044  lui $v0,0x0044
+   0x001132E4: 03E00008  jr $ra
+   0x001132E8: AC408000  sw $zero,-32768($v0)
+   0x001132EC: 00000000  sll $zero,$zero,0
+   0x001132F0: 27BDFFF0  addiu $sp,$sp,0xFFF0 (-16)
+   0x001132F4: FFBF0000  .word 0xFFBF0000
+   0x001132F8: 0C046EE8  jal 0x0011BBA0
+   0x001132FC: 00000000  sll $zero,$zero,0
+   0x00113300: 3C031000  lui $v1,0x1000
+   0x00113304: 24040004  addiu $a0,$zero,0x0004 (4)
+   0x00113308: 3463F000  ori $v1,$v1,0xF000 (-4096)
+   0x0011330C: AC640000  sw $a0,0($v1)
+   0x00113310: 0000000F  .word 0x0000000F
+   0x00113314: 10400004  beq $v0,$zero,0x00113328
+   0x00113318: 3C031000  lui $v1,0x1000
+   0x0011331C: 0C046EFA  jal 0x0011BBE8
+   0x00113320: 00000000  sll $zero,$zero,0
+   0x00113324: 3C031000  lui $v1,0x1000
+   0x00113328: 3463F000  ori $v1,$v1,0xF000 (-4096)
+   0x0011332C: 00000000  sll $zero,$zero,0
+   0x00113330: 8C620000  lw $v0,0($v1)
+   0x00113334: 30420004  andi $v0,$v0,0x0004 (4)
+
 === MIPS window around 0x0011BC90 ===
    0x0011BBD0: 00000000  sll $zero,$zero,0
    0x0011BBD4: 03E00008  jr $ra
