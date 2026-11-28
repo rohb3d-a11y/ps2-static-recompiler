@@ -114,7 +114,7 @@ static int iop_timer_location(uint32_t address, unsigned *timer, unsigned *reg) 
 static int iop_internal_read(IOPCPU *cpu, uint32_t address,
                              unsigned width, uint32_t *value) {
     uint32_t base = address & ~3u;
-    if (address >= 0x1F800000u && address < 0x1F80800u &&
+    if (address >= 0x1F800000u && address < 0x1F800800u &&
         (uint64_t)(address - 0x1F800000u) + width <= sizeof(cpu->scratchpad)) {
         *value = 0u;
         memcpy(value, cpu->scratchpad + (address - 0x1F800000u), width);
@@ -154,7 +154,7 @@ static int iop_internal_write(IOPCPU *cpu, uint32_t address,
     unsigned shift = (address & 3u) * 8u;
     uint32_t lane = (value & width_mask(width)) << shift;
 
-    if (address >= 0x1F800000u && address < 0x1F80800u &&
+    if (address >= 0x1F800000u && address < 0x1F800800u &&
         (uint64_t)(address - 0x1F800000u) + width <= sizeof(cpu->scratchpad)) {
         memcpy(cpu->scratchpad + (address - 0x1F800000u), &value, width);
         return 1;
