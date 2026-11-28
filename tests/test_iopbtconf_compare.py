@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 from dump_iop_boot_config import (  # noqa: E402
     compare_runtime_payload,
     describe_payload,
+    format_raw_payload,
     module_payload,
     parse_bios,
 )
@@ -75,6 +76,11 @@ class IopBootConfigComparisonTests(unittest.TestCase):
     def test_rejects_runtime_range_past_dump_end(self) -> None:
         with self.assertRaisesRegex(ValueError, "exceeds RAM dump"):
             compare_runtime_payload(b"1234", bytes(16), 14)
+
+    def test_raw_hex_dump_preserves_every_byte_and_ascii_view(self) -> None:
+        rendered = format_raw_payload(b"AB\\r\\n\\x00Z")
+        self.assertIn("0000: 41 42 0D 0A 00 5A", rendered)
+        self.assertIn("|AB...Z|", rendered)
 
     def test_reports_missing_nul_without_stripping_payload(self) -> None:
         self.assertIn("first_nul=absent", describe_payload(b"ABC\r\nDEF"))
