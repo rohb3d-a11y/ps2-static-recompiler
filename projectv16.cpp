@@ -2243,6 +2243,8 @@ void ps2_ram_write_mark(u32 offset, size_t bytes) {
         size_t at = ps2_findaddress_lower_bound(index->offsets, index->count, first_word);
         if (at < index->count && index->offsets[at] < end_word) {
             free(index->offsets);
+            free(index->iop_offsets);
+            free(index->spr_offsets);
             memset(index, 0, sizeof(*index));
             continue;
         }
@@ -2253,6 +2255,8 @@ void ps2_ram_write_mark(u32 offset, size_t bytes) {
             memcpy(&value, ps2_ram + word, sizeof(value));
             if (value == index->target) {
                 free(index->offsets);
+                free(index->iop_offsets);
+                free(index->spr_offsets);
                 memset(index, 0, sizeof(*index));
                 break;
             }
