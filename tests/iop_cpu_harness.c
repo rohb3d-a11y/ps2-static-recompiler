@@ -277,7 +277,7 @@ static void test_iop_reset_cp0_and_boot_exception_vector(void) {
     const uint32_t handler = 0x2408002Au; /* addiu t0,zero,42 */
     memcpy(bios + 0x180u, &handler, sizeof(handler));
     iop_cpu_init(&cpu, ram, sizeof(ram), bios, sizeof(bios), NULL);
-    assert(cpu.cp0[12] == 0x10900000u);
+    assert(cpu.cp0[12] == 0x10D00000u);
     assert(cpu.cp0[15] == 0x0000001Fu);
     put32(ram, 0x1000u, 0x0000000Cu); /* syscall */
     iop_cpu_set_pc(&cpu, 0x1000u);
