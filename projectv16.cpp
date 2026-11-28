@@ -1811,6 +1811,7 @@ static u64 g_ee_instruction_count = 0;
 static u32 g_ps2_call_depth = 0;
 static u32 g_syscall_count = 0, g_exception_count = 0, g_mmio_trace_count = 0;
 static u64 g_sif_getreg_calls = 0u, g_sif_smflag_polls = 0u;
+static u64 g_ee_iop_ram_write_count = 0u;
 static u32 g_sif_getreg_last_index = 0u, g_sif_getreg_last_value = 0u;
 static u32 g_findaddress_trace_count = 0;
 static u64 g_findaddress_cache_clock = 0u;
@@ -2264,8 +2265,14 @@ static void ps2_mem_write32(u32 addr, u32 value) {
         else {
             const uintptr_t iop_begin = (uintptr_t)g_sif.iop_ram;
             const uintptr_t spr_begin = (uintptr_t)ps2_spr;
-            if (dst >= iop_begin && dst + 4u <= iop_begin + sizeof(g_sif.iop_ram)) ps2_iop_ram_write_mark();
-            else if (dst >= spr_begin && dst + 4u <= spr_begin + PS2_SPR_SIZE) ps2_spr_write_mark();
+            if (dst >= iop_begin && dst + 4u <= iop_begin + sizeof(g_sif.iop_ram)) {
+                const u32 offset = (u32)(dst - iop_begin);
+                ++g_ee_iop_ram_write_count;
+                if (g_ee_iop_ram_write_count <= 64u || offset == 0x58u)
+                    fprintf(stderr, "[ee:iop-ram-write] n=%llu addr=%08X offset=%08X size=4 value=%08X\n",
+                        (unsigned long long)g_ee_iop_ram_write_count, addr, offset, value);
+                ps2_iop_ram_write_mark();
+            } else if (dst >= spr_begin && dst + 4u <= spr_begin + PS2_SPR_SIZE) ps2_spr_write_mark();
         }
     }
 }
@@ -3018,14 +3025,20 @@ void hw_write(u32 a, u64 v, int size) {
         memcpy(ps2_spr + off, &v, (size_t)size); ps2_spr_write_mark(); return;
     }
     if (ps2_mem_span(a, (u32)size, &mem)) {
+        const uintptr_t dst = (uintptr_t)mem;
+        const uintptr_t ram_begin = (uintptr_t)ps2_ram;
+        const uintptr_t iop_begin = (uintptr_t)g_sif.iop_ram;
         memcpy(mem, &v, (size_t)size);
-        const uintptr_t dst = (uintptr_t)mem, ram_begin = (uintptr_t)ps2_ram;
         if (dst >= ram_begin && dst + (uintptr_t)size <= ram_begin + PS2_RAM_SIZE)
             ps2_ram_write_mark((u32)(dst - ram_begin), (size_t)size);
-        else {
-            const uintptr_t iop_begin = (uintptr_t)g_sif.iop_ram;
-            if (dst >= iop_begin && dst + (uintptr_t)size <= iop_begin + sizeof(g_sif.iop_ram))
-                ps2_iop_ram_write_mark();
+        else if (dst >= iop_begin && dst + (uintptr_t)size <= iop_begin + sizeof(g_sif.iop_ram)) {
+            const u32 offset = (u32)(dst - iop_begin);
+            ++g_ee_iop_ram_write_count;
+            if (g_ee_iop_ram_write_count <= 64u || (offset <= 0x58u && offset + (u32)size > 0x58u))
+                fprintf(stderr, "[ee:iop-ram-write] n=%llu addr=%08X offset=%08X size=%d value=%016llX\n",
+                    (unsigned long long)g_ee_iop_ram_write_count, a, offset, size,
+                    (unsigned long long)v);
+            ps2_iop_ram_write_mark();
         }
         return;
     }
@@ -3894,6 +3907,9 @@ int main(int argc, char** argv) {
             (unsigned long long)g_sif_smflag_polls,
             g_sif_getreg_last_index, g_sif_getreg_last_value,
             sif_get_reg(&g_sif, SIF_LEGACY_REG_SMFLAG));
+    fprintf(stderr, "[ps2] EE writes into IOP RAM=%llu word58=%08X\n",
+            (unsigned long long)g_ee_iop_ram_write_count,
+            *(const u32*)(const void*)(g_sif.iop_ram + 0x58u));
     fprintf(stderr, "[ps2] run finished: unimplemented=%u unmapped-mmio=%u strict=%d syscalls=%u exceptions=%u traced-mmio=%u\n",
             g_unimpl_count, g_hw_unmapped_count, g_strict_mode,
             g_syscall_count, g_exception_count, g_mmio_trace_count);
