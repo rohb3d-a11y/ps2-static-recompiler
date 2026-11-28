@@ -192,13 +192,16 @@ def main() -> int:
                   f"filesz=0x{p_filesz:X} memsz=0x{p_memsz:X} "
                   f"flags=0x{p_flags:X} align=0x{p_align:X}")
         for marker in (b"Module_Manager", boot_loop_signature):
-            marker_at = payload.find(marker)
-            if marker_at < 0:
-                continue
-            for p_offset, p_vaddr, p_filesz, _ in load_segments:
-                if p_offset <= marker_at < p_offset + p_filesz:
-                    mapped = p_vaddr + marker_at - p_offset
-                    print(f"  marker at file+0x{marker_at:X} maps to ELF vaddr 0x{mapped:X}")
+            search_at = 0
+            while True:
+                marker_at = payload.find(marker, search_at)
+                if marker_at < 0:
+                    break
+                for p_offset, p_vaddr, p_filesz, _ in load_segments:
+                    if p_offset <= marker_at < p_offset + p_filesz:
+                        mapped = p_vaddr + marker_at - p_offset
+                        print(f"  marker at file+0x{marker_at:X} maps to ELF vaddr 0x{mapped:X}")
+                search_at = marker_at + 1
 
     runtime_ram = args.runtime_iop_ram.read_bytes() if args.runtime_iop_ram else None
     for target in ("IOPBTCONF", "IOPBTCON2"):
