@@ -93,10 +93,10 @@ int main(int argc, char **argv) {
             if (executed <= 256u)
                 fprintf(stderr,
                     "[iop-probe:step] n=%" PRIu64 " pc=%08X instr=%08X next=%08X "
-                    "v0=%08X a0=%08X a1=%08X sp=%08X ra=%08X status=%08X cause=%08X\n",
+                    "v0=%08X a0=%08X a1=%08X sp=%08X ra=%08X prid=%08X status=%08X cause=%08X\n",
                     executed, pc, cpu.last_instruction, cpu.next_pc,
                     cpu.r[2], cpu.r[4], cpu.r[5], cpu.r[29], cpu.r[31],
-                    cpu.cp0[12], cpu.cp0[13]);
+                    cpu.cp0[15], cpu.cp0[12], cpu.cp0[13]);
             if ((executed % 1000000u) == 0u)
                 fprintf(stderr, "[iop-probe] progress steps=%" PRIu64 " pc=%08X\n",
                         executed, cpu.pc);
