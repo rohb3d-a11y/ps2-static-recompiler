@@ -73,6 +73,8 @@ jobs:
       - name: Run retail ELF with bounded tracing
         id: retail_probe
         continue-on-error: true
+        env:
+          PS2_EE_LOOP_BUDGET: 50000000
         run: |
           set -o pipefail
           run_args=(SLUS_205.52 -o vice_city_out --build --run \
@@ -80,7 +82,7 @@ jobs:
           if [ -s scph77001-us.bin ]; then
             run_args+=(--iop-bios scph77001-us.bin --iop-steps 1000000 --iop-trace)
           fi
-          timeout --signal=INT --kill-after=5s 1500s \
+          timeout --signal=INT --kill-after=5s 600s \
             ./ps2_recomp_v16 "${run_args[@]}" \
               2>&1 | tee retail-elf-trace.log
 

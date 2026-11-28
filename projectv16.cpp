@@ -953,6 +953,7 @@ static std::string gen_function(
         return fast.str();
     }
     std::set<u32> labels;
+    std::set<u32> loop_labels;
     std::map<size_t, std::vector<u32>> jtable_map;
     // A branch target may land on the delay-slot word of another branch.
     // collect_insns() stores that word inside its owner InsnItem, so it is
@@ -971,6 +972,7 @@ static std::string gen_function(
         if (!it.has_ctrl) continue;
         if ((it.ctrl.kind == "br" || it.ctrl.kind == "j" || it.ctrl.kind == "bc1" || it.ctrl.kind == "bc0" || it.ctrl.kind == "bc2") && s <= it.ctrl.target && it.ctrl.target < end) {
             labels.insert(it.ctrl.target);
+            if (it.ctrl.target <= it.pc) loop_labels.insert(it.ctrl.target);
         }
         if (it.ctrl.kind == "jr" && it.ctrl.reg != 31) {
             auto jt = find_jump_table_targets(elf, insns, idx, s, end);
@@ -1018,6 +1020,8 @@ static std::string gen_function(
             std::snprintf(lbl, sizeof(lbl), "L_%08X:;", it.pc);
             oss << lbl << "\n";
         }
+        if (loop_labels.count(it.pc))
+            oss << "    if (!ps2_runtime_loop_tick(c, " << hex32(it.pc) << "u)) return;\n";
         oss << "    c->pc = " << hex32(it.pc) << "u; ps2_runtime_set_pc(" << hex32(it.pc) << "u);\n";
         if (!it.has_ctrl) {
             std::vector<std::string> stmts;
@@ -1103,6 +1107,8 @@ static std::string gen_function(
             std::snprintf(slot_label, sizeof(slot_label), "L_%08X:;", slot_pc);
             std::snprintf(next_label, sizeof(next_label), "L_%08X;", next_pc);
             oss << slot_label << "\n";
+            if (loop_labels.count(slot_pc))
+                oss << "    if (!ps2_runtime_loop_tick(c, " << hex32(slot_pc) << "u)) return;\n";
             oss << "    c->pc = " << hex32(slot_pc) << "u; ps2_runtime_set_pc(" << hex32(slot_pc) << "u);\n";
             std::vector<std::string> slot_stmts;
             CtrlInfo nested_ctrl;
@@ -1644,6 +1650,7 @@ void ps2_syscall(Ctx* c);
 void ps2_break(Ctx* c, u32 word);
 void ps2_runtime_set_trace(int syscalls, int exceptions, int mmio);
 void ps2_runtime_set_pc(u32 pc);
+int ps2_runtime_loop_tick(Ctx* c, u32 pc);
 u32 ps2_runtime_get_syscall_count(void);
 u32 ps2_runtime_get_exception_count(void);
 u32 ps2_runtime_get_mmio_trace_count(void);
@@ -1748,6 +1755,8 @@ static u32 g_heap_limit = 0x01F00000u;
 static u32 g_syscall_handlers[256];
 static int g_trace_syscalls = 0, g_trace_exceptions = 0, g_trace_mmio = 0;
 static u32 g_guest_pc = 0;
+static u64 g_ee_loop_count = 0, g_ee_loop_budget = 0;
+static u32 g_ps2_call_depth = 0;
 static u32 g_syscall_count = 0, g_exception_count = 0, g_mmio_trace_count = 0;
 static u32 g_findaddress_trace_count = 0;
 #define PS2_TRACE_EVENT_LIMIT 512u
@@ -1788,6 +1797,20 @@ u32 ps2_runtime_get_syscall_count(void) { return g_syscall_count; }
 u32 ps2_runtime_get_exception_count(void) { return g_exception_count; }
 u32 ps2_runtime_get_mmio_trace_count(void) { return g_mmio_trace_count; }
 void ps2_runtime_set_pc(u32 pc) { g_guest_pc = pc; }
+int ps2_runtime_loop_tick(Ctx* c, u32 pc) {
+    (void)c;
+    if (g_exit_requested) return 0;
+    if (g_ee_loop_budget == 0u) return 1;
+    if (g_ee_loop_count >= g_ee_loop_budget) {
+        fprintf(stderr, "[ps2] EE loop budget exhausted at pc=%08X loops=%llu\\n",
+                pc, (unsigned long long)g_ee_loop_count);
+        g_exit_requested = 1;
+        return 0;
+    }
+    ++g_ee_loop_count;
+    g_guest_pc = pc;
+    return 1;
+}
 static void ps2_trace_mmio_hotspots(void) {
     if (!g_trace_mmio) return;
     u32 emitted = 0;
@@ -1907,16 +1930,28 @@ static u32 ps2_normalize_kernel_alias(u32 addr);
 
 void ps2_call(Ctx* c, u32 addr) {
     if (g_exit_requested) return;
+    if (g_ps2_call_depth >= 1024u) {
+        fprintf(stderr, "[ps2] EE call-depth limit reached at pc=%08X target=%08X\\n",
+                c ? c->pc : 0u, addr);
+        g_exit_requested = 1;
+        return;
+    }
+    ++g_ps2_call_depth;
     addr = ps2_normalize_kernel_alias(addr);
     int lo = 0, hi = ps2_func_count - 1;
     while (lo <= hi) {
         int mid = lo + (hi - lo) / 2;
         u32 a = ps2_func_table[mid].addr;
-        if (a == addr) { ps2_func_table[mid].fn(c); return; }
+        if (a == addr) {
+            ps2_func_table[mid].fn(c);
+            --g_ps2_call_depth;
+            return;
+        }
         if (a < addr) lo = mid + 1; else hi = mid - 1;
     }
     c->r[2].lo = (u64)(s64)-1;
     ps2_runtime_error("call to unrecompiled address", addr, 0);
+    --g_ps2_call_depth;
 }
 
 void ps2_eret(Ctx* c) {
@@ -3181,6 +3216,18 @@ int main(int argc, char** argv) {
             if (errno || !end || *end || value == 0u) { fprintf(stderr, "invalid IOP step budget\\n"); return 2; }
             iop_step_budget = (u64)value;
         } else { fprintf(stderr, "unknown runner option: %s\\n", argv[i]); return 2; }
+    }
+    const char* loop_budget_env = getenv("PS2_EE_LOOP_BUDGET");
+    if (loop_budget_env && *loop_budget_env) {
+        char* budget_end = NULL;
+        errno = 0;
+        unsigned long long budget = strtoull(loop_budget_env, &budget_end, 0);
+        if (errno || !budget_end || *budget_end || budget == 0u) {
+            fprintf(stderr, "invalid PS2_EE_LOOP_BUDGET\\n");
+            return 2;
+        }
+        g_ee_loop_budget = (u64)budget;
+        fprintf(stderr, "[ps2] EE loop budget=%llu\\n", budget);
     }
     ps2_runtime_set_trace(trace_syscalls, trace_exceptions, trace_mmio);
     sif_init(&g_sif);
