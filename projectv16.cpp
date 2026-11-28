@@ -2964,6 +2964,7 @@ static void hw_shadow_write(u32 addr, int size, u64 value) {
 #define EE_INTC_STAT   0x1000F000u
 #define EE_INTC_MASK   0x1000F010u
 #define EE_DMA_STR     0x00000100u
+static void ps2_ee_sif_dma_service(void);
 static u32 ps2_ee_sif_dma_read(u32 address, int size, u32 base);
 static void ps2_ee_sif_dma_write(u32 address, u64 value, int size, u32 base);
 
@@ -3096,7 +3097,10 @@ void hw_write(u32 a, u64 v, int size) {
         return;
     }
     if (p >= EE_DMA_D_CTRL && p < EE_DMA_D_CTRL + 4u) {
+        const u32 previous = g_ee_d_ctrl;
         g_ee_d_ctrl = mmio_merge32_part(EE_DMA_D_CTRL, p, size, g_ee_d_ctrl, v);
+        if ((previous & 1u) == 0u && (g_ee_d_ctrl & 1u) != 0u)
+            ps2_ee_sif_dma_service();
         return;
     }
     if (p >= EE_DMA_D_STAT && p < EE_DMA_D_STAT + 4u) {
@@ -3369,7 +3373,11 @@ static int ps2_iop_bus_write(void* opaque, u32 address, unsigned width, u32 valu
         ps2_iop_trace_sif_access(1, address, offset, written);
         return ok;
     }
-    if (iop_dma_write_register(&g_iop_dma, physical, width, value)) return 1;
+    if (iop_dma_write_register(&g_iop_dma, physical, width, value)) {
+        /* An IOP DMA write can make SIF0 FIFO data available to a waiting EE receiver. */
+        ps2_ee_sif_dma_service();
+        return 1;
+    }
     return 0;
 }
 
