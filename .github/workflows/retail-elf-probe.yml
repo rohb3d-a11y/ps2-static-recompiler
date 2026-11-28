@@ -53,7 +53,7 @@ jobs:
           ref: work/ps2-retail-input-validation
 
       - name: Install MIPS ELF disassembler
-        run: sudo apt-get update && sudo apt-get install -y binutils-mipsel-linux-gnu
+        run: sudo apt-get update && sudo apt-get install -y binutils-multiarch
 
       - name: Download private ELF from Dropbox
         env:
@@ -90,7 +90,7 @@ jobs:
       - name: Disassemble EE SIF bootstrap call sites
         run: |
           set -euo pipefail
-          mipsel-linux-gnu-objdump -D -M no-aliases --start-address=0x113200 --stop-address=0x115300 SLUS_205.52 > sif-getreg-disasm.txt
+          objdump -D -M no-aliases -m mips:4000 -EL --start-address=0x113200 --stop-address=0x115300 SLUS_205.52 > sif-getreg-disasm.txt
 
       - name: Inspect BIOS boot configuration and reset code
         if: hashFiles('ps2_bios.bin') != ''
