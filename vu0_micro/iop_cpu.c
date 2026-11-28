@@ -507,6 +507,7 @@ void iop_cpu_reset(IOPCPU *cpu) {
     cpu->load_delay_pending = 0u;
     cpu->instruction_write_reg = 0xFFu;
     cpu->load_delay_reserved = 0u;
+    cpu->memory_read_trace_count = 0u;
     cpu->last_instruction = 0u;
     cpu->last_exception = 0u;
     cpu->last_bad_vaddr = 0u;
