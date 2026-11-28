@@ -203,3 +203,10 @@
 
 - Added a read/write shadow for the IOP's 0xFFFE0000–0xFFFE0FFF KSEG2 hardware/cache-control window.
 - The retail BIOS previously raised a DBE at 0xFFFE0140 during pre-EE initialization; the new IOP CPU regression test covers that exact address and verifies readback.
+
+
+## v16.29-dev — concurrent EE/IOP execution
+
+- The EE runtime now advances the IOP core concurrently at the PS2's 8:1 EE:IOP clock ratio (eight IOP instructions per 64 EE instructions).
+- IOP DMA and EE-side SIF DMA service are processed during the interleaved steps, rather than only before and after the EE run.
+- Added per-phase SMFLAG/MSFLAG diagnostics to verify the IOP readiness handshake.

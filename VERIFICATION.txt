@@ -103,3 +103,8 @@ Follow-up — OSD patch table:
 IOP BIOS follow-up:
 - The real BIOS pre-EE trace showed a data-bus exception on store to 0xFFFE0140. This is now handled by the IOP KSEG2 hardware shadow; the targeted CPU test exercises the exact store/load path.
 - SIF SMFLAG readiness remains to be verified in the next retail boot trace.
+
+
+SIF synchronization follow-up:
+- The retail trace showed EE polling SIF SMFLAG (legacy register 4) while IOP ran only in pre/post phases. The runtime now schedules IOP execution concurrently with EE at the 8:1 clock ratio.
+- Pre/post IOP phases report SMFLAG and MSFLAG values; no readiness bit is fabricated.
