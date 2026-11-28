@@ -391,6 +391,18 @@ run([gcc, *common_c, GEN / "ps2_recompiled.c", *generated_parts(GEN), GEN / "ps2
      TESTS / "runtime_harness.c", "-lm", "-o", runtime_test])
 run([runtime_test])
 
+# Standalone IOP R3000A/SIF regression: scratchpad mapping, KSEG aliases, MMIO and BIOS paths.
+iop_cpu_test = BUILD / "iop_cpu_test"
+run([gcc, "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Wpedantic",
+     "-Wconversion", "-Wshadow", "-Wformat=2", "-Werror",
+     "-fsanitize=address,undefined", "-fno-omit-frame-pointer",
+     "-I", ROOT / "vu0_micro", ROOT / "vu0_micro/iop_cpu.c",
+     ROOT / "vu0_micro/sif.c", TESTS / "iop_cpu_harness.c",
+     "-o", iop_cpu_test])
+run([iop_cpu_test], env={**os.environ,
+                         "ASAN_OPTIONS": "detect_leaks=0:halt_on_error=1",
+                         "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1"})
+
 # SetupThread/SetupHeap/EndOfHeap are covered in runtime_harness. SetSyscall must
 # invoke a translated guest callback, including KSEG0 function-pointer aliases.
 custom_handler_elf = BUILD / "syscall_custom_handler.elf"
