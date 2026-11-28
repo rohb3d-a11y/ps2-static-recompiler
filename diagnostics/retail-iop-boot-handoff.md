@@ -83,6 +83,14 @@ The GPR snapshot is intentionally captured before the load destination retires, 
 
 The IOP CPU harness now tests KSEG0 alias normalization, byte values, pointer/end GPR snapshots, the strict event cap, and trace-budget reset. This is a CPU-level instrumentation regression, not yet a captured retail BIOS trace. The retail runner has not yet been wired to configure this callback or emit a RAM dump.
 
+## Runtime trace path wired into the retail probe
+
+The IOP CPU's bounded load callback is now armed only while the runtime PC is in `0x450..0x5A0`. It watches the physical IOP RAM range with a 256-event cap and records the guest PC, virtual/effective address, normalized physical address, access width, raw loaded value, all 32 GPRs, and nearby bytes/ASCII. This lets the pointer and end-boundary registers be identified from the actual executed instructions, without assuming their register numbers.
+
+At the boot-config staging point, the runtime now verifies the copied `IOPBTCONF` bytes against the BIOS source with `memcmp` and reports source offset, size, destination, exclusive end, first NUL, CR/LF counts, and module count. The BIOS inspection tool accepts `--dump-raw` to emit the full payload as offset/hex/ASCII. The retail workflow now preserves the raw ROM payload, IOPBOOT disassembly, and a bounded filtered scan trace in `diagnostics/` after each run.
+
+The synthetic Python comparison suite was executed in the assistant's isolated test environment: **7 tests passed**. This is not a result from the repository's GitHub Actions runner. The C/C++ build, sanitizer harness, and actual retail boot remain pending until the pushed workflow run produces its evidence.
+
 ## Required instrumentation and tests
 
 Add a bounded IOP memory-read trace for the scan address range. It must report the guest PC, virtual/effective address, normalized physical address, width, returned byte and current pointer/end values. Keep it disabled by default and cap the number of emitted events.
