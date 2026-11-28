@@ -113,7 +113,8 @@ static void test_unmodeled_iop_mmio_shadow(void) {
         0x8D0B1450u, /* lw t3,0x1450(t0): read back shadowed value */
         0x8D0C2070u, /* lw t4,0x2070(t0): second IOP hardware page */
         0xAD0A2070u, /* sw t2,0x2070(t0): shadow register write */
-        0x8D0D2070u  /* lw t5,0x2070(t0): read back shadowed value */
+        0x8D0D2070u, /* lw t5,0x2070(t0): read back shadowed value */
+        0x00000000u  /* retire final load */
     };
     memcpy(ram + 0x1000u, program, sizeof(program));
     iop_cpu_init(&cpu, ram, sizeof(ram), NULL, 0u, NULL);
@@ -135,13 +136,14 @@ static void test_iop_kseg2_cache_control_shadow(void) {
         0x3C091234u, /* lui t1,0x1234 */
         0x35295678u, /* ori t1,t1,0x5678 */
         0xAD090000u, /* sw t1,0(t0): IOP cache-control/MMIO window */
-        0x8D0A0000u  /* lw t2,0(t0): read back the shadowed value */
+        0x8D0A0000u, /* lw t2,0(t0): read back the shadowed value */
+        0x00000000u  /* retire final load */
     };
     memcpy(ram + 0x1800u, program, sizeof(program));
     iop_cpu_init(&cpu, ram, sizeof(ram), NULL, 0u, NULL);
     iop_cpu_set_pc(&cpu, 0x1800u);
-    IOPRunResult run = iop_cpu_run(&cpu, 6u);
-    assert(run.result == IOP_STEP_OK && run.executed == 6u);
+    IOPRunResult run = iop_cpu_run(&cpu, 7u);
+    assert(run.result == IOP_STEP_OK && run.executed == 7u);
     assert(cpu.r[10] == 0x12345678u);
     assert(cpu.last_exception == 0u);
 }
