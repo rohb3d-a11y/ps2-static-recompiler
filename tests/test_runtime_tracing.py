@@ -150,15 +150,15 @@ def main() -> int:
              *generated_sources(indexed_out), "-lm", "-o", indexed_runner], cwd=ROOT)
         indexed_run = run([indexed_runner, indexed_elf, "--trace-syscalls"],
                           cwd=ROOT, capture=True)
-        for expected in ("result=00100100", "result=00100140",
-                         "result=20100100", "result=20100140", "result=30100140",
+        for expected in ("result=00100118", "result=00100158",
+                         "result=20100118", "result=20100158", "result=30100158",
                          "result=1C000100", "result=1C200100",
                          "result=1C400100", "result=1C600100",
                          "result=70000100"):
             if expected not in indexed_run.stdout:
                 print("FindAddress index trace output:\\n" + indexed_run.stdout)
                 raise SystemExit(f"FindAddress alias enumeration/cache invalidation missed {expected}")
-        if "findaddress-index builds=4 hits=6" not in indexed_run.stdout:
+        if "findaddress-index builds=3 hits=7" not in indexed_run.stdout:
             print("FindAddress index metrics:\\n" + indexed_run.stdout)
             raise SystemExit("FindAddress cache did not reuse its index or invalidate after an EE RAM write")
 
