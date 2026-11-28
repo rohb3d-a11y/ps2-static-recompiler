@@ -69,15 +69,15 @@ int main(void) {
         {
             const u32 alias_addr = 0x00438800u;
             wr32(alias_addr, 0x81234560u);
-            if (ps2_find_address(alias_addr, alias_addr + 4u, 0x01234560u) != alias_addr) return 44;
+            if (ps2_find_address(alias_addr, alias_addr + 4u, 0x01234560u) != alias_addr) return 49;
 
             wr32(alias_addr + 4u, 0x01234564u);
-            if (ps2_find_address(alias_addr + 4u, alias_addr + 8u, 0x81234564u) != alias_addr + 4u) return 45;
+            if (ps2_find_address(alias_addr + 4u, alias_addr + 8u, 0x81234564u) != alias_addr + 4u) return 50;
 
             const u32 cache_addr = alias_addr + 0x10u;
-            if (ps2_find_address(cache_addr, cache_addr + 4u, 0x81234568u) != 0u) return 46;
+            if (ps2_find_address(cache_addr, cache_addr + 4u, 0x81234568u) != 0u) return 51;
             wr32(cache_addr, 0x01234568u);
-            if (ps2_find_address(cache_addr, cache_addr + 4u, 0x81234568u) != cache_addr) return 47;
+            if (ps2_find_address(cache_addr, cache_addr + 4u, 0x81234568u) != cache_addr) return 52;
         }
 
         /* Guest-side table writes are immediately visible to syscall dispatch. */
