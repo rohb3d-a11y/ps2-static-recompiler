@@ -2145,7 +2145,8 @@ static void ps2_mark_guest_write(u8* destination, u32 bytes) {
         const u32 offset = (u32)(dst - iop);
         ++g_ee_iop_ram_write_count;
         if (g_ee_iop_ram_write_count <= 64u ||
-            ((u64)offset <= 0x58u && (u64)offset + bytes > 0x58u)) {
+            (((u64)offset <= 0x58u && (u64)offset + bytes > 0x58u) &&
+             (g_ee_iop_ram_write_count % 65536u) == 0u)) {
             u32 first = 0u;
             memcpy(&first, destination, bytes >= 4u ? 4u : bytes);
             fprintf(stderr, "[ee:iop-ram-bulk-write] n=%llu offset=%08X bytes=%u first=%08X\n",
@@ -2278,7 +2279,7 @@ static void ps2_mem_write32(u32 addr, u32 value) {
             if (dst >= iop_begin && dst + 4u <= iop_begin + sizeof(g_sif.iop_ram)) {
                 const u32 offset = (u32)(dst - iop_begin);
                 ++g_ee_iop_ram_write_count;
-                if (g_ee_iop_ram_write_count <= 64u || offset == 0x58u)
+                if (g_ee_iop_ram_write_count <= 64u || (offset == 0x58u && (g_ee_iop_ram_write_count % 65536u) == 0u))
                     fprintf(stderr, "[ee:iop-ram-write] n=%llu addr=%08X offset=%08X size=4 value=%08X\n",
                         (unsigned long long)g_ee_iop_ram_write_count, addr, offset, value);
                 ps2_iop_ram_write_mark();
@@ -3049,7 +3050,7 @@ void hw_write(u32 a, u64 v, int size) {
         else if (dst >= iop_begin && dst + (uintptr_t)size <= iop_begin + sizeof(g_sif.iop_ram)) {
             const u32 offset = (u32)(dst - iop_begin);
             ++g_ee_iop_ram_write_count;
-            if (g_ee_iop_ram_write_count <= 64u || (offset <= 0x58u && offset + (u32)size > 0x58u))
+            if (g_ee_iop_ram_write_count <= 64u || ((offset <= 0x58u && offset + (u32)size > 0x58u) && (g_ee_iop_ram_write_count % 65536u) == 0u))
                 fprintf(stderr, "[ee:iop-ram-write] n=%llu addr=%08X offset=%08X size=%d value=%016llX\n",
                     (unsigned long long)g_ee_iop_ram_write_count, a, offset, size,
                     (unsigned long long)v);
