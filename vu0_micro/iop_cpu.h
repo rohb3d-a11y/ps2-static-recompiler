@@ -49,6 +49,8 @@ typedef struct {
     /* Read/write shadows for unmodeled IOP hardware and cache-control windows. */
     uint8_t io_shadow[0x2000];
     uint8_t sys_shadow[0x1000];
+    /* Two 1 KiB IOP scratchpad/cache banks mapped at 1F800000-1F8007FF. */
+    uint8_t scratchpad[0x800];
 
     uint8_t *ram;
     size_t ram_size;
