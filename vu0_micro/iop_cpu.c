@@ -251,16 +251,17 @@ static void iop_tick_timers(IOPCPU *cpu) {
 static int bus_read(IOPCPU *cpu, uint32_t address, unsigned width, uint32_t *value) {
     uint32_t physical = 0;
     if (!cpu || !value || (width != 1u && width != 2u && width != 4u)) return 0;
-    if (cpu->bus.read && cpu->bus.read(cpu->bus.opaque, address, width, value)) {
+    /* KSEG2 cache-control addresses are a distinct uncached control window. */
+    if (address >= 0xFFFE0000u && address < 0xFFFE1000u)
+        return iop_internal_read(cpu, address, width, value);
+    /* Device buses are decoded with physical addresses. Passing a KSEG0/KSEG1
+       virtual alias to (for example) the SIF callback silently misses MMIO. */
+    if (!iop_physical(cpu, address, &physical)) return 0;
+    if (cpu->bus.read && cpu->bus.read(cpu->bus.opaque, physical, width, value)) {
         if (width == 1u) *value &= 0xFFu;
         else if (width == 2u) *value &= 0xFFFFu;
         return 1;
     }
-    /* KSEG0/KSEG1 I/O aliases must reach the same internal device handlers.
-       KSEG2 cache-control addresses are handled before physical translation. */
-    if (address >= 0xFFFE0000u && address < 0xFFFE1000u &&
-        iop_internal_read(cpu, address, width, value)) return 1;
-    if (!iop_physical(cpu, address, &physical)) return 0;
     if (iop_internal_read(cpu, physical, width, value)) return 1;
 
     /* Fallback for unimplemented registers in the IOP hardware window. */
@@ -288,12 +289,12 @@ static int bus_read(IOPCPU *cpu, uint32_t address, unsigned width, uint32_t *val
 static int bus_write(IOPCPU *cpu, uint32_t address, unsigned width, uint32_t value) {
     uint32_t physical = 0;
     if (!cpu || (width != 1u && width != 2u && width != 4u)) return 0;
-    if (cpu->bus.write && cpu->bus.write(cpu->bus.opaque, address, width, value)) return 1;
-    /* Keep KSEG2 cache-control handling separate; normalize KSEG0/KSEG1
-       aliases before dispatching ordinary IOP hardware registers. */
-    if (address >= 0xFFFE0000u && address < 0xFFFE1000u &&
-        iop_internal_write(cpu, address, width, value)) return 1;
+    /* KSEG2 cache-control writes must not be mistaken for physical MMIO. */
+    if (address >= 0xFFFE0000u && address < 0xFFFE1000u)
+        return iop_internal_write(cpu, address, width, value);
+    /* Normalize virtual aliases before handing accesses to attached devices. */
     if (!iop_physical(cpu, address, &physical)) return 0;
+    if (cpu->bus.write && cpu->bus.write(cpu->bus.opaque, physical, width, value)) return 1;
     if (iop_internal_write(cpu, physical, width, value)) return 1;
 
     /* Keep unimplemented IOP register writes observable on subsequent reads. */
