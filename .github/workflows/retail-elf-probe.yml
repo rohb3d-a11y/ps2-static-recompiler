@@ -126,7 +126,11 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: iop-bios-probe-${{ github.run_id }}
-          path: iop-bios-trace.log
+          path: |
+            iop-bios-trace.log
+            iop-bios-romdir.txt
+            reset-ram-disasm.txt
+            iopboot-rom-disasm.txt
           if-no-files-found: ignore
           retention-days: 7
 
