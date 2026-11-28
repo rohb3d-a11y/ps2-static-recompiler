@@ -52,19 +52,21 @@ static void test_arithmetic_memory_and_delay_slots(void) {
         0x01095021u, /* addu t2,t0,t1 */
         0xAC0A0100u, /* sw t2,0x100(zero) */
         0x8C0B0100u, /* lw t3,0x100(zero) */
+        0x00000000u, /* load delay slot */
         0x114B0002u, /* beq t2,t3,+2 */
         0x240C0009u, /* delay slot: addiu t4,zero,9 */
         0x240D0001u, /* skipped sequential instruction */
         0x240E0055u, /* branch target */
         0x3C188000u, /* lui t8,0x8000 */
-        0x8F190100u  /* lw t9,0x100(t8), KSEG0 alias */
+        0x8F190100u, /* lw t9,0x100(t8), KSEG0 alias */
+        0x00000000u  /* retire final load */
     };
     memcpy(ram, program, sizeof(program));
     iop_cpu_init(&cpu, ram, sizeof(ram), NULL, 0u, NULL);
     iop_cpu_set_pc(&cpu, 0u);
-    IOPRunResult run = iop_cpu_run(&cpu, 11u);
+    IOPRunResult run = iop_cpu_run(&cpu, 13u);
     assert(run.result == IOP_STEP_OK);
-    assert(run.executed == 11u);
+    assert(run.executed == 13u);
     assert(cpu.r[10] == 12u && cpu.r[11] == 12u);
     assert(cpu.r[12] == 9u);
     assert(cpu.r[13] == 0u);
@@ -74,6 +76,29 @@ static void test_arithmetic_memory_and_delay_slots(void) {
     memcpy(&stored, ram + 0x100u, sizeof(stored));
     assert(stored == 12u);
     assert(cpu.r[0] == 0u);
+}
+
+static void test_r3000a_load_delay(void) {
+    uint8_t ram[IOP_RAM_DEFAULT_SIZE] = {0};
+    IOPCPU cpu;
+    const uint32_t program[] = {
+        0x24081234u, /* addiu t0,zero,0x1234 */
+        0xAC080100u, /* sw t0,0x100(zero) */
+        0x8C090100u, /* lw t1,0x100(zero) */
+        0x01205021u, /* addu t2,t1,zero: must see old t1 */
+        0x01205821u, /* addu t3,t1,zero: delayed value is now visible */
+        0x8C090100u, /* lw t1,0x100(zero) */
+        0x24090007u, /* addiu t1,zero,7: same-register write wins */
+        0x01206021u  /* addu t4,t1,zero */
+    };
+    memcpy(ram + 0x0800u, program, sizeof(program));
+    iop_cpu_init(&cpu, ram, sizeof(ram), NULL, 0u, NULL);
+    iop_cpu_set_pc(&cpu, 0x0800u);
+    IOPRunResult run = iop_cpu_run(&cpu, sizeof(program) / sizeof(program[0]));
+    assert(run.result == IOP_STEP_OK);
+    assert(cpu.r[10] == 0u);
+    assert(cpu.r[11] == 0x1234u);
+    assert(cpu.r[12] == 7u);
 }
 
 static void test_unmodeled_iop_mmio_shadow(void) {
@@ -196,14 +221,15 @@ static void test_iop_kseg1_internal_irq_register(void) {
         0x3C08BF80u, /* lui t0,0xbf80 */
         0x35081070u, /* ori t0,t0,0x1070: I_STAT through KSEG1 */
         0x8D090000u, /* lw t1,0(t0) */
+        0x00000000u, /* load delay slot */
         0xAC090100u  /* sw t1,0x0100(zero) */
     };
     memcpy(ram + 0x1E00u, program, sizeof(program));
     iop_cpu_init(&cpu, ram, sizeof(ram), NULL, 0u, NULL);
     iop_cpu_set_irq(&cpu, 0x10u);
     iop_cpu_set_pc(&cpu, 0x1E00u);
-    IOPRunResult run = iop_cpu_run(&cpu, 4u);
-    assert(run.result == IOP_STEP_OK && run.executed == 4u);
+    IOPRunResult run = iop_cpu_run(&cpu, 5u);
+    assert(run.result == IOP_STEP_OK && run.executed == 5u);
     uint32_t value = 0u;
     memcpy(&value, ram + 0x100u, sizeof(value));
     assert(value == 0x10u);
@@ -373,13 +399,14 @@ static void test_sif_control_register_fixed_bits(void) {
             0x3C081D00u, /* lui t0,0x1d00 */
             0x35080040u, /* ori t0,t0,0x0040: SIF_CTRL */
             0x8D090000u, /* lw t1,0(t0) */
+            0x00000000u, /* load delay slot */
             0xAC090100u  /* sw t1,0x0100(zero) */
         };
         memcpy(ram + 0x2000u, program, sizeof(program));
         iop_cpu_init(&cpu, ram, sizeof(ram), NULL, 0u, &bus);
         iop_cpu_set_pc(&cpu, 0x2000u);
-        IOPRunResult run = iop_cpu_run(&cpu, 4u);
-        assert(run.result == IOP_STEP_OK && run.executed == 4u);
+        IOPRunResult run = iop_cpu_run(&cpu, 5u);
+        assert(run.result == IOP_STEP_OK && run.executed == 5u);
         uint32_t observed = 0u;
         memcpy(&observed, ram + 0x100u, sizeof(observed));
         assert(observed == 0xF0000002u);
@@ -400,6 +427,7 @@ static void test_iop_kseg1_sif_bus_aliases(void) {
         0x3C08BD00u, /* lui t0,0xbd00 */
         0x35080040u, /* ori t0,t0,0x0040: SIF_CTRL through KSEG1 */
         0x8D090000u, /* lw t1,0(t0) */
+        0x00000000u, /* load delay slot */
         0xAC090100u, /* sw t1,0x0100(zero) */
         0x2508FFF0u, /* addiu t0,t0,-16: SIF_SMFLAG at 0xBD000030 */
         0x24091234u, /* addiu t1,zero,0x1234 */
@@ -498,6 +526,7 @@ static void test_iop_interrupt_delivery_and_timer_compare(void) {
 
 int main(void) {
     test_arithmetic_memory_and_delay_slots();
+    test_r3000a_load_delay();
     test_unmodeled_iop_mmio_shadow();
     test_iop_scratchpad_mapping();
     test_iop_kseg1_internal_irq_register();
