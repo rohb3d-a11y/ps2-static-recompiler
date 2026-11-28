@@ -157,6 +157,49 @@ def main() -> int:
     if manager_hits == 0:
         print("no literal Module_Manager string found in ROMDIR payloads")
 
+    boot_loop_signature = struct.pack(
+        "<6I", 0xAFC20058, 0x28420011, 0x3C010000,
+        0x00000000, 0xAC201CC0, 0x1440FFF6)
+    for name, offset, size, _, _ in entries:
+        payload = data[offset:offset + size]
+        found = payload.find(boot_loop_signature)
+        if found >= 0:
+            print(f"IOP RAM boot-loop signature: {name} payload+0x{found:X} "
+                  f"ROM=0x{offset + found:X}; runtime PC candidate=0x130")
+
+        if name != "LOADCORE" or payload[:4] != b"\\x7fELF" or len(payload) < 52:
+            continue
+        elf_class, elf_data = payload[4], payload[5]
+        if elf_class != 1 or elf_data != 1:
+            print(f"LOADCORE ELF class/data unsupported: {elf_class}/{elf_data}")
+            continue
+        phoff = struct.unpack_from("<I", payload, 28)[0]
+        phentsize = struct.unpack_from("<H", payload, 42)[0]
+        phnum = struct.unpack_from("<H", payload, 44)[0]
+        print(f"LOADCORE ELF program headers: offset=0x{phoff:X} "
+              f"entry-size={phentsize} count={phnum}")
+        load_segments = []
+        for index in range(phnum):
+            at = phoff + index * phentsize
+            if at + 32 > len(payload):
+                break
+            p_type, p_offset, p_vaddr, p_paddr, p_filesz, p_memsz, p_flags, p_align = struct.unpack_from(
+                "<8I", payload, at)
+            if p_type != 1:
+                continue
+            load_segments.append((p_offset, p_vaddr, p_filesz, p_memsz))
+            print(f"  PT_LOAD[{index}] file=0x{p_offset:X} vaddr=0x{p_vaddr:X} "
+                  f"filesz=0x{p_filesz:X} memsz=0x{p_memsz:X} "
+                  f"flags=0x{p_flags:X} align=0x{p_align:X}")
+        for marker in (b"Module_Manager", boot_loop_signature):
+            marker_at = payload.find(marker)
+            if marker_at < 0:
+                continue
+            for p_offset, p_vaddr, p_filesz, _ in load_segments:
+                if p_offset <= marker_at < p_offset + p_filesz:
+                    mapped = p_vaddr + marker_at - p_offset
+                    print(f"  marker at file+0x{marker_at:X} maps to ELF vaddr 0x{mapped:X}")
+
     runtime_ram = args.runtime_iop_ram.read_bytes() if args.runtime_iop_ram else None
     for target in ("IOPBTCONF", "IOPBTCON2"):
         try:
