@@ -8,6 +8,7 @@ and follows the entry order, so each file's offset is the sum of earlier sizes.
 from __future__ import annotations
 
 import argparse
+import re
 import struct
 from pathlib import Path
 
@@ -76,11 +77,14 @@ def main() -> int:
         payload = data[offset:offset + size]
         lines = [line.strip() for line in payload.decode("ascii", "replace").rstrip("\x00").splitlines()]
         lines = [line for line in lines if line and not line.startswith("#")]
-        modules = [line for line in lines if not line.startswith(("@", "!"))]
+        tokens = [token.decode("ascii") for token in re.findall(rb"[A-Z][A-Z0-9]{2,9}", payload)]
+        modules = [line for line in lines if line and line[0].isalpha() and line.isascii()]
         directives = [line for line in lines if line.startswith(("@", "!"))]
         print(f"\n===== {target} ({size} bytes, offset 0x{offset:X}) =====")
-        print(f"non-comment entries: {len(lines)}")
-        print(f"module names ({len(modules)}): " + ", ".join(modules))
+        print("header bytes: " + payload[:8].hex(" "))
+        print("trailer bytes: " + payload[-16:].hex(" "))
+        print(f"module-like tokens ({len(tokens)}): " + ", ".join(tokens))
+        print(f"clean module lines ({len(modules)}): " + ", ".join(modules))
         print("boot directives: " + ", ".join(directives))
 
     return 0
