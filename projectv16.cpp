@@ -3525,6 +3525,53 @@ static u32 ps2_iop_count_boot_modules(const u8* config, u32 size) {
     return count;
 }
 
+/* SYSMEM is the first module named by the retail IOPBTCONF (@800).
+   IOPBOOT's first validation reads the export-table magic at 0x800. In this
+   headless bootstrap path the BIOS loader has not populated that address yet,
+   so stage the real ROM0 SYSMEM IRX there using the same ELF/relocation code
+   used by the runtime IRX loader. This is not a synthetic export-table patch:
+   the complete module image and its export table are loaded from ROM0. */
+static int ps2_iop_stage_boot_sysmem(void) {
+    u32 offset = 0u, size = 0u;
+    IOPElfImage image;
+    IOPElfResult result;
+    if (!ps2_iop_bios_find_rom_file("SYSMEM", &offset, &size)) {
+        fprintf(stderr, "[iop:boot-module] SYSMEM missing from BIOS ROMDIR\\n");
+        return 0;
+    }
+    if (g_iop_module_count != 0u) {
+        fprintf(stderr, "[iop:boot-module] refusing duplicate SYSMEM staging modules=%u\\n",
+                g_iop_module_count);
+        return 0;
+    }
+    result = iop_elf_load(g_iop_bios + offset, size, g_sif.iop_ram,
+                         sizeof(g_sif.iop_ram), 0x00000800u,
+                         NULL, NULL, &image);
+    if (result != IOP_ELF_OK) {
+        fprintf(stderr, "[iop:boot-module] SYSMEM ELF load failed rom=%08X size=%u: %s\\n",
+                offset, size, iop_elf_result_string(result));
+        return 0;
+    }
+    result = (IOPElfResult)iop_irx_register_exports(g_sif.iop_ram,
+        sizeof(g_sif.iop_ram), &image, &g_iop_exports);
+    if (result != IOP_ELF_OK) {
+        fprintf(stderr, "[iop:boot-module] SYSMEM export registration failed: %s\\n",
+                iop_elf_result_string(result));
+        return 0;
+    }
+    g_iop_modules[g_iop_module_count++] = image;
+    g_iop_module_cursor = (image.load_end + 15u) & ~15u;
+    ps2_iop_ram_write_mark();
+    u32 export_magic = 0u;
+    memcpy(&export_magic, g_sif.iop_ram + 0x800u, sizeof(export_magic));
+    fprintf(stderr,
+        "[iop:boot-module] staged SYSMEM rom=%08X size=%u entry=%08X gp=%08X "
+        "load=%08X..%08X export-magic=%08X exports=%u\\n",
+        offset, size, image.entry, image.gp, image.load_begin, image.load_end,
+        export_magic, g_iop_exports.count);
+    return export_magic == 0x41C00000u;
+}
+
 /* The retail IOPBOOT entry receives the IOPBTCONF buffer at 0x20020 and
    polls the adjacent module-count word at RAM offset 0x58 before parsing it.
    Reproduce the EE BIOS ROM-to-IOP staging transfer from the actual ROMDIR. */
@@ -3548,6 +3595,10 @@ static int ps2_iop_stage_boot_config(void) {
     ps2_iop_ram_write_mark();
     fprintf(stderr, "[iop:boot-config] staged IOPBTCONF rom=%08X size=%u modules=%u at=%08X count-word=00000058\\n",
             offset, size, module_count, config_address);
+    if (!ps2_iop_stage_boot_sysmem()) {
+        fprintf(stderr, "[iop:boot-config] SYSMEM bootstrap staging failed\\n");
+        return 0;
+    }
     return 1;
 }
 
