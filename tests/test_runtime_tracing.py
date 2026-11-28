@@ -2,6 +2,7 @@
 """Focused end-to-end tests for runtime syscall, exception and MMIO tracing."""
 from __future__ import annotations
 
+import os
 import pathlib
 import shutil
 import struct
@@ -11,9 +12,10 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
-def run(args: list[str], *, cwd: pathlib.Path, capture: bool = False) -> subprocess.CompletedProcess[str]:
+def run(args: list[str], *, cwd: pathlib.Path, capture: bool = False,
+        env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [str(x) for x in args], cwd=cwd, text=True,
+        [str(x) for x in args], cwd=cwd, env=env, text=True,
         stdout=subprocess.PIPE if capture else None,
         stderr=subprocess.STDOUT if capture else None,
         check=True,
@@ -147,6 +149,16 @@ def main() -> int:
             raise SystemExit("runtime summary did not count all unmapped MMIO polls")
         if "[trace:mmio-hot] pc=0010000C addr=1000B000 op=read width=32 repeats=3" not in mmio_run.stdout:
             raise SystemExit("MMIO poll hotspot summary did not identify the repeated read")
+
+        # Backward branches must consume the optional EE loop budget so a
+        # guest busy-wait cannot pin the retail probe forever.
+        loop_budget_run = run(
+            [mmio_runner, mmio_elf, "--trace-mmio"], cwd=ROOT, capture=True,
+            env={**os.environ, "PS2_EE_LOOP_BUDGET": "1"},
+        )
+        if "[ps2] EE loop budget exhausted at pc=00100008 loops=1" not in loop_budget_run.stdout:
+            print("EE loop budget output:\\n" + loop_budget_run.stdout)
+            raise SystemExit("EE backward-branch loop budget did not stop the guest loop")
 
         # End-to-end EE <-> IOP SIF DMA over the shared FIFO and runtime MMIO path.
         sif_dma_runner = work / "sif_dma_runtime_runner"
