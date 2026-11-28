@@ -210,3 +210,11 @@
 - The EE runtime now advances the IOP core concurrently at the PS2's 8:1 EE:IOP clock ratio (eight IOP instructions per 64 EE instructions).
 - IOP DMA and EE-side SIF DMA service are processed during the interleaved steps, rather than only before and after the EE run.
 - Added per-phase SMFLAG/MSFLAG diagnostics to verify the IOP readiness handshake.
+
+
+## v16.30-dev — IOP RAM mirrors and SIF flag coherence
+
+- Corrected the IOP physical map: the installed 2 MiB IOP RAM is mirrored through the 8 MiB physical window.
+- Extended the EE IOP-RAM aperture and FindAddress indexing to all four 2 MiB mirror windows.
+- Corrected SIF legacy MSFLAG/SMFLAG reads so they stay coherent with hardware register values written by EE and IOP.
+- Added IOP CPU, SIF DMA, and FindAddress regression tests for mirror aliases and SIF flag synchronization.

@@ -108,3 +108,8 @@ IOP BIOS follow-up:
 SIF synchronization follow-up:
 - The retail trace showed EE polling SIF SMFLAG (legacy register 4) while IOP ran only in pre/post phases. The runtime now schedules IOP execution concurrently with EE at the 8:1 clock ratio.
 - Pre/post IOP phases report SMFLAG and MSFLAG values; no readiness bit is fabricated.
+
+
+IOP/SIF bootstrap follow-up:
+- Retail BIOS traces showed writes to 0x00200078 and 0x00200038 failing at the 2 MiB boundary. The IOP RAM is mirrored through an 8 MiB physical window; CPU and SIF memory accessors now apply the 2 MiB mirror mask.
+- SifGetReg(4) previously read a stale legacy shadow while IOP hardware writes updated the SMFLAG hardware register. The two views now stay synchronized, so EE observes IOP-set SMFLAG.
