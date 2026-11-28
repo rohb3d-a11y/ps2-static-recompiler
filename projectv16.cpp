@@ -3331,6 +3331,23 @@ static void ps2_iop_config_read_trace(void* opaque, u32 pc,
     fprintf(stderr, "\"\\n");
 }
 
+static void ps2_iop_config_write_trace(void* opaque, u32 pc,
+                                       u32 virtual_address, u32 physical_address,
+                                       unsigned width, u32 value, const u32* gpr) {
+    (void)opaque;
+    static u32 emitted = 0u;
+    const int low_memory = physical_address < 0x80u;
+    const int module_manager = physical_address >= 0x1C60u && physical_address < 0x1CE0u;
+    if (!gpr || emitted >= 512u || (!low_memory && !module_manager)) return;
+    ++emitted;
+    fprintf(stderr,
+        "[iop:config-write] n=%u pc=%08X va=%08X phys=%08X width=%u value=%08X",
+        emitted, pc, virtual_address, physical_address, width, value);
+    for (u32 reg = 0u; reg < 32u; ++reg)
+        fprintf(stderr, " r%02u=%08X", reg, gpr[reg]);
+    fputc('\n', stderr);
+}
+
 static void ps2_iop_trace_sif_access(int is_write, u32 address, u32 reg_offset, u32 value) {
     if (!g_iop_trace) return;
     u32* count = is_write ? &g_iop_sif_trace_writes : &g_iop_sif_trace_reads;
@@ -3731,6 +3748,8 @@ int ps2_iop_boot(const char* bios_path) {
     bus.write = ps2_iop_bus_write;
     iop_cpu_init(&g_iop_cpu, g_sif.iop_ram, sizeof(g_sif.iop_ram),
                  g_iop_bios, g_iop_bios_size, &bus);
+    iop_cpu_set_memory_write_trace(&g_iop_cpu, ps2_iop_config_write_trace,
+                                   NULL, 0u, 0x2000u, 8192u);
     IOPDmaBus dma_bus;
     dma_bus.opaque = NULL;
     dma_bus.read_memory = ps2_iop_dma_read_memory;
