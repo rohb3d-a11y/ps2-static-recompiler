@@ -189,8 +189,11 @@ static IOPElfResult apply_relocations(const uint8_t *file, size_t file_size,
         if (symtab->type != SHT_SYMTAB || symtab->link >= section_count)
             return IOP_ELF_ERR_FORMAT;
         const ElfSection *strtab = &sections[symtab->link];
-        if (strtab->type != SHT_STRTAB || !span_ok(file_size, relsec->offset, relsec->size))
+        if (strtab->type != SHT_STRTAB || !span_ok(file_size, relsec->offset, relsec->size)) {
+            fprintf(stderr, "[iop:elf-bounds] relocation-section=%u rel-off=%08X rel-size=%08X strtab=%u type=%u file=%zu\\n",
+                    ri, relsec->offset, relsec->size, symtab->link, strtab->type, file_size);
             return IOP_ELF_ERR_BOUNDS;
+        }
         uint32_t entsize = relsec->entry_size ? relsec->entry_size : ELF_REL_SIZE;
         if (entsize < ELF_REL_SIZE || relsec->size % entsize != 0u)
             return IOP_ELF_ERR_FORMAT;
@@ -206,15 +209,22 @@ static IOPElfResult apply_relocations(const uint8_t *file, size_t file_size,
             uint32_t type = relocation.info & 0xFFu;
             uint32_t place = section_addresses[relsec->info] + relocation.offset;
             if ((uint64_t)relocation.offset + 4u > target->size ||
-                !ram_span(ram_size, place, 4u))
+                !ram_span(ram_size, place, 4u)) {
+                fprintf(stderr, "[iop:elf-bounds] relocation ri=%u target=%u offset=%08X target-size=%08X place=%08X ram=%zu\\n",
+                        ri, relsec->info, relocation.offset, target->size, place, ram_size);
                 return IOP_ELF_ERR_BOUNDS;
+            }
             uint8_t *word_ptr = ram + ram_offset(place);
             uint32_t instruction = get32(word_ptr);
             uint32_t symbol_value = 0u;
             IOPElfResult rr = resolve_symbol_value(file, file_size, symtab, strtab,
                 section_addresses, section_count, symbol_index, resolver, opaque,
                 &symbol_value, NULL);
-            if (rr != IOP_ELF_OK) return rr;
+            if (rr != IOP_ELF_OK) {
+                fprintf(stderr, "[iop:elf-reloc] relocation-section=%u symbol-index=%u result=%s\\n",
+                        ri, symbol_index, iop_elf_result_string(rr));
+                return rr;
+            }
             uint32_t addend = instruction;
 
             switch (type) {
