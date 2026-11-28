@@ -24,6 +24,49 @@ static int sif_bus_write(void *opaque, uint32_t address,
     return sif_write_iop_reg(sif, address, value) == SIF_OK;
 }
 
+static uint32_t read_ram_u32(const uint8_t *ram, size_t size, uint32_t address) {
+    uint32_t value = 0u;
+    if ((size_t)address <= size && size - (size_t)address >= sizeof(value))
+        memcpy(&value, ram + address, sizeof(value));
+    return value;
+}
+
+static void dump_ram_words(const char *label, const uint8_t *ram,
+                           size_t size, uint32_t address, uint32_t length) {
+    fprintf(stderr, "[iop-probe:%s] address=%08X length=%u\n",
+            label, address, length);
+    for (uint32_t offset = 0u; offset < length; offset += 16u) {
+        fprintf(stderr, "[iop-probe:%s] %08X:", label, address + offset);
+        for (uint32_t lane = 0u; lane < 16u; lane += 4u)
+            fprintf(stderr, " %08X", read_ram_u32(ram, size, address + offset + lane));
+        fputc('\n', stderr);
+    }
+}
+
+static void dump_ram_bytes(const char *label, const uint8_t *ram,
+                           size_t size, uint32_t address, uint32_t length) {
+    if ((size_t)address > size || (size_t)length > size - (size_t)address) {
+        fprintf(stderr, "[iop-probe:%s] address=%08X out-of-range length=%u\n",
+                label, address, length);
+        return;
+    }
+    fprintf(stderr, "[iop-probe:%s] address=%08X length=%u\n",
+            label, address, length);
+    for (uint32_t offset = 0u; offset < length; offset += 16u) {
+        fprintf(stderr, "[iop-probe:%s] %08X ", label, address + offset);
+        for (uint32_t i = 0u; i < 16u && offset + i < length; ++i) {
+            uint8_t byte = ram[address + offset + i];
+            fprintf(stderr, "%02X ", byte);
+        }
+        fputs(" |", stderr);
+        for (uint32_t i = 0u; i < 16u && offset + i < length; ++i) {
+            uint8_t byte = ram[address + offset + i];
+            fputc(byte >= 32u && byte < 127u ? (int)byte : '.', stderr);
+        }
+        fputs("|\n", stderr);
+    }
+}
+
 static int load_file(const char *path, uint8_t **data, size_t *size) {
     FILE *file = fopen(path, "rb");
     long length;
@@ -97,9 +140,13 @@ int main(int argc, char **argv) {
                     executed, pc, cpu.last_instruction, cpu.next_pc,
                     cpu.r[2], cpu.r[4], cpu.r[5], cpu.r[29], cpu.r[31],
                     cpu.cp0[15], cpu.cp0[12], cpu.cp0[13]);
-            if ((executed % 1000000u) == 0u)
-                fprintf(stderr, "[iop-probe] progress steps=%" PRIu64 " pc=%08X\n",
-                        executed, cpu.pc);
+            if ((executed % 100000u) == 0u) {
+                uint32_t ram04 = read_ram_u32(sif->iop_ram, sizeof(sif->iop_ram), 0x04u);
+                uint32_t ram58 = read_ram_u32(sif->iop_ram, sizeof(sif->iop_ram), 0x58u);
+                fprintf(stderr,
+                    "[iop-probe] progress steps=%" PRIu64 " pc=%08X RAM04=%08X RAM58=%08X\n",
+                    executed, cpu.pc, ram04, ram58);
+            }
             continue;
         }
         if (step == IOP_STEP_EXCEPTION) {
@@ -140,6 +187,15 @@ int main(int argc, char **argv) {
         executed, exceptions, cpu.pc, cpu.next_pc, cpu.cycles, exit_code);
     fprintf(stderr, "[iop-probe:lowmem] RAM04=%08X RAM58=%08X RAM1CC0=%08X\n",
             low04, low58, low1CC0);
+    dump_ram_words("lowmem", sif->iop_ram, sizeof(sif->iop_ram), 0u, 0x80u);
+    if (cpu.pc < sizeof(sif->iop_ram)) {
+        uint32_t code_start = cpu.pc >= 0x20u ? cpu.pc - 0x20u : 0u;
+        dump_ram_words("current-code", sif->iop_ram, sizeof(sif->iop_ram),
+                       code_start, 0xA0u);
+    }
+    if (low04 < sizeof(sif->iop_ram))
+        dump_ram_bytes("module-manager", sif->iop_ram, sizeof(sif->iop_ram),
+                       low04, 0x80u);
     free(sif);
     free(bios);
     return exit_code;
