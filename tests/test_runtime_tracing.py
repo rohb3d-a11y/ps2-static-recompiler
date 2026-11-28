@@ -69,9 +69,9 @@ def main() -> int:
         # scanning the 0x20100040 alias must return that virtual alias address.
         alias_elf = work / "find_address_alias.elf"
         alias_words = [
-            0x3C040010,  # lui a0,0x0010
+            0x3C042010,  # lui a0,0x2010: KSEG mirror of table start
             0x34840040,  # ori a0,a0,0x0040: table start
-            0x3C050010,  # lui a1,0x0010
+            0x3C052010,  # lui a1,0x2010: KSEG mirror of table end
             0x34A50044,  # ori a1,a1,0x0044: table end
             0x3C060011,  # lui a2,0x0011
             0x34C6BC90,  # ori a2,a2,0xBC90: target
