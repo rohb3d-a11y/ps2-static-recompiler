@@ -105,10 +105,10 @@ def main() -> int:
             0x3C060010,       # lui a2,0x0010
             0x34C60100,       # ori a2,a2,0x0100
             0x24030083, 0x0000000C,
-            0x24840004,       # addiu a0,v0,4 -> next virtual occurrence
+            0x24440004,       # addiu a0,v0,4 -> next virtual occurrence
             0x3C058008, 0x3C060010, 0x34C60100,
             0x24030083, 0x0000000C,
-            0x24840004,
+            0x24440004,
             0x3C058008, 0x3C060010, 0x34C60100,
             0x24030083, 0x0000000C,
             0x3C080010,       # mutate first physical occurrence at 0x00100100
@@ -116,10 +116,10 @@ def main() -> int:
             0x3C09DEAD,
             0x3529BEEF,
             0xAD090000,       # sw t1,0(t0) -> invalidates cached target index
-            0x24840004,       # continue after 0x30100100
+            0x24440004,       # continue after 0x30100100
             0x3C058008, 0x3C060010, 0x34C60100,
             0x24030083, 0x0000000C,
-            0x24840004,
+            0x24440004,
             0x3C058008, 0x3C060010, 0x34C60100,
             0x24030083, 0x0000000C,
             0x03E00008, 0,
