@@ -3507,9 +3507,26 @@ static int ps2_iop_bios_find_rom_file(const char* wanted, u32* file_offset, u32*
     return 0;
 }
 
+static u32 ps2_iop_count_boot_modules(const u8* config, u32 size) {
+    u32 count = 0u;
+    u32 cursor = 0u;
+    if (!config) return 0u;
+    while (cursor < size) {
+        u32 end = cursor;
+        while (end < size && config[end] != '\\n' && config[end] != 0u) ++end;
+        u32 first = cursor;
+        while (first < end && (config[first] == ' ' || config[first] == '\\t' || config[first] == '\\r'))
+            ++first;
+        if (first < end && config[first] >= 'A' && config[first] <= 'Z')
+            ++count;
+        cursor = end + 1u;
+    }
+    return count;
+}
+
 /* The retail IOPBOOT entry receives the IOPBTCONF buffer at 0x20020 and
-   polls the adjacent size word at RAM offset 0x58 before parsing it. This
-   reproduces the EE BIOS ROM-to-IOP staging transfer from the actual ROMDIR. */
+   polls the adjacent module-count word at RAM offset 0x58 before parsing it.
+   Reproduce the EE BIOS ROM-to-IOP staging transfer from the actual ROMDIR. */
 static int ps2_iop_stage_boot_config(void) {
     u32 offset = 0u, size = 0u;
     const u32 config_address = 0x00020020u;
@@ -3517,17 +3534,19 @@ static int ps2_iop_stage_boot_config(void) {
         fprintf(stderr, "[iop:boot-config] IOPBTCONF not found in BIOS ROMDIR\\n");
         return 0;
     }
-    if (size < 17u || (u64)config_address + size > sizeof(g_sif.iop_ram) ||
-        (u64)0x58u + sizeof(size) > sizeof(g_sif.iop_ram)) {
-        fprintf(stderr, "[iop:boot-config] invalid IOPBTCONF range offset=%08X size=%08X\\n",
-                offset, size);
+    const u32 module_count = ps2_iop_count_boot_modules(g_iop_bios + offset, size);
+    if (size < 17u || module_count < 17u ||
+        (u64)config_address + size > sizeof(g_sif.iop_ram) ||
+        (u64)0x58u + sizeof(module_count) > sizeof(g_sif.iop_ram)) {
+        fprintf(stderr, "[iop:boot-config] invalid IOPBTCONF range offset=%08X size=%08X modules=%u\\n",
+                offset, size, module_count);
         return 0;
     }
     memcpy(g_sif.iop_ram + config_address, g_iop_bios + offset, size);
-    memcpy(g_sif.iop_ram + 0x58u, &size, sizeof(size));
+    memcpy(g_sif.iop_ram + 0x58u, &module_count, sizeof(module_count));
     ps2_iop_ram_write_mark();
-    fprintf(stderr, "[iop:boot-config] staged IOPBTCONF rom=%08X size=%u at=%08X size-word=00000058\\n",
-            offset, size, config_address);
+    fprintf(stderr, "[iop:boot-config] staged IOPBTCONF rom=%08X size=%u modules=%u at=%08X count-word=00000058\\n",
+            offset, size, module_count, config_address);
     return 1;
 }
 
