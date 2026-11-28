@@ -120,11 +120,24 @@ def main() -> int:
         "--config-address", type=lambda value: int(value, 0),
         help="IOP RAM destination address of the IOPBTCONF payload (e.g. 0x20020)",
     )
+    parser.add_argument("--extract-module", help="write one ROMDIR module payload")
+    parser.add_argument("--output", type=Path, help="destination for --extract-module")
     args = parser.parse_args()
     if (args.runtime_iop_ram is None) != (args.config_address is None):
         parser.error("--runtime-iop-ram and --config-address must be supplied together")
 
     entries, data = parse_bios(Path(args.bios))
+    if args.extract_module:
+        if args.output is None:
+            parser.error("--extract-module requires --output")
+        requested = args.extract_module.upper()
+        match = next((entry for entry in entries if entry[0].upper() == requested), None)
+        if match is None:
+            parser.error(f"ROMDIR module not found: {requested}")
+        _, module_offset, module_size, _, _ = match
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_bytes(data[module_offset:module_offset + module_size])
+        print(f"Extracted {requested}: ROM=0x{module_offset:X} size=0x{module_size:X} -> {args.output}")
     print(f"BIOS bytes: {len(data)}")
     print(f"ROMDIR offset: 0x{entries[0][4]:08X}")
     print(f"ROMDIR entries: {len(entries)}")
