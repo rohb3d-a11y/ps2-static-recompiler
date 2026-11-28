@@ -119,6 +119,13 @@ The SIF0 DICR2 flag check initially failed after the harness acknowledged the ea
 
 The IOP SIF DMA standalone harness is now included in tests/run_tests.py under ASan/UBSan, so SIF0 chain/TTE, FIFO-full resume, SIF1 receive/resume and DICR2 completion are part of the full regression gate.
 
+## Verified CI checkpoints
+
+- Full regression run `46193905316` completed successfully on commit `b1d71c177e6e69f696ab852aad7b0320b9618eb2`. Its log explicitly reports `IOP SIF DMA tests: PASS` and `ALL ENABLED V16.24 REGRESSION TESTS PASSED`.
+- Runtime-tracing run `46194041266` completed successfully on commit `26baca2265365a9d2a6d19f753e9701637ab964a`. This is the first green end-to-end runtime SIF FIFO and BUSERR harness run after correcting the test adapter callback and preserving DICR2 mask bits while acknowledging completion flags.
+- Runtime-tracing run `46194058976` also completed successfully on commit `91e087af008591408858e2c7f462eddc0492bbb3`.
+- These runs verify the synthetic SIF runtime harness and the standalone IOP SIF DMA suite. They do not prove the retail Vice City ELF reaches gameplay.
+
 ## Exact evidence required for the next fix
 
 Use the next successful retail workflow artifact to capture:
