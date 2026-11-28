@@ -458,6 +458,8 @@ static void test_iop_interrupt_delivery_and_timer_compare(void) {
 int main(void) {
     test_arithmetic_memory_and_delay_slots();
     test_unmodeled_iop_mmio_shadow();
+    test_iop_scratchpad_mapping();
+    test_iop_kseg1_internal_irq_register();
     test_iop_kseg2_cache_control_shadow();
     test_iop_instruction_vs_data_bus_errors();
     test_iop_ram_end_is_unmapped();
