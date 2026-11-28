@@ -3374,15 +3374,16 @@ static int ps2_iop_bus_write(void* opaque, u32 address, unsigned width, u32 valu
 }
 
 
-static void ps2_ee_dma_complete(Ps2EeSifDma* channel, u32 irq_bit) {
+static void ps2_ee_dma_complete(Ps2EeSifDma* channel, u32 dstat_bit) {
     channel->active = 0;
     channel->chcr &= ~EE_DMA_STR;
-    g_ee_d_stat |= 1u << irq_bit;
+    /* D_STAT channel completion is an INT1/DMAC source, not an INTC IRQ bit. */
+    g_ee_d_stat |= 1u << dstat_bit;
     if (g_iop_trace) {
         fprintf(stderr,
-            "[ee:sif-dma-complete] irq=%u madr=%08X qwc=%08X tadr=%08X "
+            "[ee:sif-dma-complete] dstat_flag_bit=%u madr=%08X qwc=%08X tadr=%08X "
             "error=%d D_STAT=%08X FIFO(EE-to-IOP=%u IOP-to-EE=%u)\n",
-            irq_bit, channel->madr, channel->qwc, channel->tadr,
+            dstat_bit, channel->madr, channel->qwc, channel->tadr,
             channel->error, g_ee_d_stat,
             sif_fifo_available(&g_sif, 0), sif_fifo_available(&g_sif, 1));
     }
