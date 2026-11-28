@@ -1369,12 +1369,12 @@ void hw_write128(u32 vaddr, R128 v);
         if ((u64)p + sizeof(T) <= PS2_RAM_SIZE) { T v; memcpy(&v, ps2_ram + p, sizeof v); return v; } \
         return (T)hw_read(a, SZ); \
     }
-void ps2_ram_write_mark(void);
+void ps2_ram_write_mark(u32 offset, size_t bytes);
 #define DEF_WR(N, T, SZ) \
     static inline void wr##N(u32 a, T v) { \
         if (PS2_IS_SPR(a)) { hw_write(a, v, SZ); return; } \
         u32 p = PS2_PHYS(a); \
-        if ((u64)p + sizeof(T) <= PS2_RAM_SIZE) { memcpy(ps2_ram + p, &v, sizeof v); ps2_ram_write_mark(); return; } \
+        if ((u64)p + sizeof(T) <= PS2_RAM_SIZE) { memcpy(ps2_ram + p, &v, sizeof v); ps2_ram_write_mark(p, sizeof v); return; } \
         hw_write(a, v, SZ); \
     }
 DEF_RD(8, u8, 1)   DEF_RD(16, u16, 2)   DEF_RD(32, u32, 4)   DEF_RD(64, u64, 8)
@@ -1392,7 +1392,7 @@ static inline void wr128(u32 a, R128 v) {
     u32 al = a & ~15u;
     if (PS2_IS_SPR(al)) { hw_write128(al, v); return; }
     u32 p = PS2_PHYS(al);
-    if ((u64)p + 16 <= PS2_RAM_SIZE) { memcpy(ps2_ram + p, &v, 16); ps2_ram_write_mark(); return; }
+    if ((u64)p + 16 <= PS2_RAM_SIZE) { memcpy(ps2_ram + p, &v, 16); ps2_ram_write_mark(p, 16u); return; }
     hw_write128(al, v);
 }
 
@@ -1771,10 +1771,6 @@ static u64 g_ee_instruction_count = 0;
 static u32 g_ps2_call_depth = 0;
 static u32 g_syscall_count = 0, g_exception_count = 0, g_mmio_trace_count = 0;
 static u32 g_findaddress_trace_count = 0;
-static u64 g_ps2_ram_write_generation = 1u;
-void ps2_ram_write_mark(void) {
-    if (++g_ps2_ram_write_generation == 0u) g_ps2_ram_write_generation = 1u;
-}
 static u64 g_findaddress_cache_clock = 0u;
 static u64 g_findaddress_cache_builds = 0u, g_findaddress_cache_hits = 0u;
 #define PS2_TRACE_EVENT_LIMIT 512u
@@ -2156,7 +2152,7 @@ static void ps2_mem_write32(u32 addr, u32 value) {
     if (ps2_mem_span(addr, 4, &p)) {
         memcpy(p, &value, 4);
         const uintptr_t dst = (uintptr_t)p, ram_begin = (uintptr_t)ps2_ram;
-        if (dst >= ram_begin && dst + 4u <= ram_begin + PS2_RAM_SIZE) ps2_ram_write_mark();
+        if (dst >= ram_begin && dst + 4u <= ram_begin + PS2_RAM_SIZE) ps2_ram_write_mark((u32)(dst - ram_begin), 4u);
     }
 }
 
@@ -2201,7 +2197,6 @@ typedef struct {
     u32 target;
     u32* offsets;
     size_t count;
-    u64 generation;
     u64 last_used;
     int valid;
 } Ps2FindAddressIndex;
@@ -2209,49 +2204,83 @@ typedef struct {
 #define PS2_FINDADDRESS_CACHE_SLOTS 16u
 static Ps2FindAddressIndex g_findaddress_cache[PS2_FINDADDRESS_CACHE_SLOTS];
 
+static size_t ps2_findaddress_lower_bound(const u32* values, size_t count, u64 needle);
+
+void ps2_ram_write_mark(u32 offset, size_t bytes) {
+    if (!bytes || offset >= PS2_RAM_SIZE) return;
+    u64 write_end = (u64)offset + bytes;
+    if (write_end > PS2_RAM_SIZE) write_end = PS2_RAM_SIZE;
+    const u32 first_word = offset & ~3u;
+    const u32 end_word = (u32)((write_end + 3u) & ~3ull);
+
+    for (size_t i = 0; i < PS2_FINDADDRESS_CACHE_SLOTS; ++i) {
+        Ps2FindAddressIndex* index = &g_findaddress_cache[i];
+        if (!index->valid) continue;
+
+        /* If an indexed occurrence was touched, it may have disappeared. */
+        size_t at = ps2_findaddress_lower_bound(index->offsets, index->count, first_word);
+        if (at < index->count && index->offsets[at] < end_word) {
+            free(index->offsets);
+            memset(index, 0, sizeof(*index));
+            continue;
+        }
+
+        /* A write can create a new occurrence even where none was indexed. */
+        for (u32 word = first_word; word < end_word && (u64)word + 4u <= PS2_RAM_SIZE; word += 4u) {
+            u32 value;
+            memcpy(&value, ps2_ram + word, sizeof(value));
+            if (value == index->target) {
+                free(index->offsets);
+                memset(index, 0, sizeof(*index));
+                break;
+            }
+        }
+    }
+}
+
 static Ps2FindAddressIndex* ps2_findaddress_index(u32 target) {
     Ps2FindAddressIndex* slot = NULL;
     Ps2FindAddressIndex* oldest = &g_findaddress_cache[0];
     for (size_t i = 0; i < PS2_FINDADDRESS_CACHE_SLOTS; ++i) {
         Ps2FindAddressIndex* candidate = &g_findaddress_cache[i];
-        if (candidate->valid && candidate->target == target &&
-            candidate->generation == g_ps2_ram_write_generation) {
+        if (candidate->valid && candidate->target == target) {
             candidate->last_used = ++g_findaddress_cache_clock;
             ++g_findaddress_cache_hits;
             return candidate;
         }
-        if (candidate->valid && candidate->target == target) slot = candidate;
-        if (!candidate->valid) {
-            if (!slot) slot = candidate;
-        } else if (candidate->last_used < oldest->last_used) {
-            oldest = candidate;
-        }
+        if (!candidate->valid && !slot) slot = candidate;
+        if (candidate->valid && candidate->last_used < oldest->last_used) oldest = candidate;
     }
     if (!slot) slot = oldest;
     free(slot->offsets);
     memset(slot, 0, sizeof(*slot));
 
-    size_t count = 0;
+    size_t capacity = 0, count = 0;
+    u32* offsets = NULL;
     for (size_t off = 0; off + sizeof(u32) <= PS2_RAM_SIZE; off += 4u) {
         u32 value;
         memcpy(&value, ps2_ram + off, sizeof(value));
-        if (value == target) ++count;
-    }
-    if (count > SIZE_MAX / sizeof(u32)) return NULL;
-    u32* offsets = count ? (u32*)malloc(count * sizeof(u32)) : NULL;
-    if (count && !offsets) return NULL;
-
-    size_t out = 0;
-    for (size_t off = 0; off + sizeof(u32) <= PS2_RAM_SIZE; off += 4u) {
-        u32 value;
-        memcpy(&value, ps2_ram + off, sizeof(value));
-        if (value == target) offsets[out++] = (u32)off;
+        if (value != target) continue;
+        if (count == capacity) {
+            size_t next = capacity ? capacity * 2u : 64u;
+            if (next < capacity || next > SIZE_MAX / sizeof(u32)) {
+                free(offsets);
+                return NULL;
+            }
+            u32* grown = (u32*)realloc(offsets, next * sizeof(u32));
+            if (!grown) {
+                free(offsets);
+                return NULL;
+            }
+            offsets = grown;
+            capacity = next;
+        }
+        offsets[count++] = (u32)off;
     }
 
     slot->target = target;
     slot->offsets = offsets;
     slot->count = count;
-    slot->generation = g_ps2_ram_write_generation;
     slot->last_used = ++g_findaddress_cache_clock;
     slot->valid = 1;
     ++g_findaddress_cache_builds;
@@ -2272,7 +2301,8 @@ u32 ps2_find_address(u32 start, u32 end, u32 target) {
     /* FindAddress enumerates every occurrence of a pointer by calling again
        with previous_result+4. A full 32 MiB scan on every call is quadratic.
        Index matching physical offsets once per target and RAM write generation,
-       then use binary search while preserving virtual alias ordering. */
+       then use binary search while preserving virtual alias ordering. The index
+       is invalidated only when a write touches or creates a matching word. */
     if (start > UINT32_MAX - 3u) return 0;
     u64 cursor = ((u64)start + 3u) & ~3ull;
     const u64 limit = (u64)end & ~3ull;
