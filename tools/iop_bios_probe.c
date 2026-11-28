@@ -125,7 +125,13 @@ int main(int argc, char **argv) {
         break;
     }
 
+    uint32_t icfg = 0u;
     uint32_t low04 = 0u, low58 = 0u, low1CC0 = 0u;
+    memcpy(&icfg, cpu.io_shadow + (0x1F801450u - 0x1F801000u), sizeof(icfg));
+    const char *boot_module = cpu.cp0[15] < 16u ? "TBIN" :
+                              ((icfg & 8u) == 0u ? "IOPBOOT" : "TBIN");
+    fprintf(stderr, "[iop-probe:config] PRID=%08X ICFG=%08X bit3=%u selected=%s\n",
+            cpu.cp0[15], icfg, (unsigned)((icfg >> 3) & 1u), boot_module);
     memcpy(&low04, sif->iop_ram + 0x04u, sizeof(low04));
     memcpy(&low58, sif->iop_ram + 0x58u, sizeof(low58));
     memcpy(&low1CC0, sif->iop_ram + 0x1CC0u, sizeof(low1CC0));
