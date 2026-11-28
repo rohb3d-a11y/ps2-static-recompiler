@@ -3515,6 +3515,14 @@ u64 ps2_iop_run_steps(u64 instruction_budget, const char* phase) {
         u32 pc = g_iop_cpu.pc;
         IOPStepResult result = iop_cpu_step(&g_iop_cpu);
         ++executed;
+        if (g_iop_trace && !interleaved && executed <= 160u) {
+            fprintf(stderr,
+                "[iop:step] n=%llu pc=%08X instr=%08X result=%u sp=%08X fp=%08X ra=%08X v0=%08X a0=%08X a1=%08X status=%08X cause=%08X\\n",
+                (unsigned long long)executed, pc, g_iop_cpu.last_instruction,
+                (unsigned)result, g_iop_cpu.r[29], g_iop_cpu.r[30],
+                g_iop_cpu.r[31], g_iop_cpu.r[2], g_iop_cpu.r[4],
+                g_iop_cpu.r[5], g_iop_cpu.cp0[12], g_iop_cpu.cp0[13]);
+        }
         /* The interleaved scheduler batches eight IOP instructions per
            64 EE instructions. Service DMA once per batch, while standalone
            pre/post phases retain per-instruction servicing. */
