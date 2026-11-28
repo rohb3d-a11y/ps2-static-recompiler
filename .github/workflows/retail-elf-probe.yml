@@ -73,9 +73,10 @@ jobs:
           set -euo pipefail
           mkdir -p diagnostics
           cp retail-findaddress-disasm.txt diagnostics/retail-findaddress-disasm.txt
+          if [ -s iop-bios-romdir.txt ]; then cp iop-bios-romdir.txt diagnostics/iop-bios-romdir.txt; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add diagnostics/retail-findaddress-disasm.txt
+          git add diagnostics/retail-findaddress-disasm.txt diagnostics/iop-bios-romdir.txt
           if ! git diff --cached --quiet; then
             git commit -m "Add retail FindAddress disassembly diagnostics"
             git push origin "HEAD:${GITHUB_REF_NAME}"
