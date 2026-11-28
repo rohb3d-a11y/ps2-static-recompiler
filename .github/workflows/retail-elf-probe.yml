@@ -84,6 +84,13 @@ jobs:
           if [ -f ps2_bios.bin ]; then args+=(--bios ps2_bios.bin); fi
           python3 tools/validate_ps2_inputs.py "${args[@]}"
 
+      - name: Disassemble EE SIF bootstrap call sites
+        run: |
+          set -euo pipefail
+          mipsel-linux-gnu-objdump -D -M no-aliases \\
+            --start-address=0x113200 --stop-address=0x115300 \\
+            SLUS_205.52 > sif-getreg-disasm.txt
+
       - name: Inspect BIOS boot configuration and reset code
         if: hashFiles('ps2_bios.bin') != ''
         run: |
@@ -131,6 +138,7 @@ jobs:
             iop-bios-romdir.txt
             reset-ram-disasm.txt
             iopboot-rom-disasm.txt
+            sif-getreg-disasm.txt
           if-no-files-found: ignore
           retention-days: 7
 
