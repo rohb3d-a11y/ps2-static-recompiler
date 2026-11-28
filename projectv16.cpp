@@ -3403,7 +3403,7 @@ static void ps2_ee_sif_dma_service(void) {
                 g_ee_sif1.error = 1;
                 g_ee_sif1.active = 0;
                 if (g_iop_trace)
-                    fprintf(stderr, "[ee:sif-dma-error] channel=SIF1 direction=EE-to-IOP madr=%08X bytes=%u qwc=%08X fifo=%u\\n",
+                    fprintf(stderr, "[ee:sif-dma-error] channel=SIF1 direction=EE-to-IOP madr=%08X bytes=%u qwc=%08X fifo=%u\n",
                         g_ee_sif1.madr, bytes, g_ee_sif1.qwc,
                         sif_fifo_available(&g_sif, 0));
                 break;
@@ -3430,7 +3430,7 @@ static void ps2_ee_sif_dma_service(void) {
                 g_ee_sif0.error = 1;
                 g_ee_sif0.active = 0;
                 if (g_iop_trace)
-                    fprintf(stderr, "[ee:sif-dma-error] channel=SIF0 direction=IOP-to-EE madr=%08X bytes=%u qwc=%08X fifo=%u\\n",
+                    fprintf(stderr, "[ee:sif-dma-error] channel=SIF0 direction=IOP-to-EE madr=%08X bytes=%u qwc=%08X fifo=%u\n",
                         g_ee_sif0.madr, bytes, g_ee_sif0.qwc,
                         sif_fifo_available(&g_sif, 1));
                 break;
@@ -3486,7 +3486,7 @@ static void ps2_ee_sif_dma_write(u32 address, u64 value, int size, u32 base) {
         }
         ps2_ee_sif_dma_service();
         if (g_iop_trace && ch->active && ch->error)
-            fprintf(stderr, "[ee:sif-dma-stalled] channel=%s madr=%08X qwc=%08X chcr=%08X\\n",
+            fprintf(stderr, "[ee:sif-dma-stalled] channel=%s madr=%08X qwc=%08X chcr=%08X\n",
                 ch == &g_ee_sif1 ? "SIF1" : "SIF0", ch->madr, ch->qwc, ch->chcr);
     }
 }
