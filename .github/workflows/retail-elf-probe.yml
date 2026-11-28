@@ -19,6 +19,7 @@ on:
       - "tools/iop_bios_probe.c"
       - "tools/dump_iop_boot_config.py"
       - "tools/disassemble_iopboot.py"
+      - "tools/compare_iop_loadcore_runtime.py"
       - "tests/iop_cpu_harness.c"
       - "tests/test_iopbtconf_compare.py"
       - "diagnostics/retail-iop-boot-handoff.md"
@@ -177,6 +178,12 @@ jobs:
               --trace-syscalls --trace-exceptions --trace-mmio \
               "${run_args[@]}" 2>&1 | tee retail-elf-trace.log
 
+      - name: Compare live LOADCORE code with BIOS ELF image
+        if: always() && hashFiles('ps2_bios.bin') != '' && hashFiles('retail-elf-trace.log') != ''
+        continue-on-error: true
+        run: |
+          python3 -m py_compile tools/compare_iop_loadcore_runtime.py
+          python3 tools/compare_iop_loadcore_runtime.py /tmp/loadcore.elf retail-elf-trace.log --load-bias 0x30 --start 0x520 --end 0x5A4 | tee loadcore-live-code-diff.txt
       - name: Upload diagnostics only (not the game ELF)
         if: always()
         uses: actions/upload-artifact@v4
@@ -187,10 +194,15 @@ jobs:
             ps2-regression.log
             runtime-regression.log
             retail-elf-trace.log
+            loadcore-live-code-diff.txt
+            sif-getreg-disasm.txt
             iop-bios-trace.log
             iop-bios-romdir.txt
             reset-ram-disasm.txt
             iopboot-rom-disasm.txt
+            loadcore-sections.txt
+            loadcore-boot-disasm.txt
+            loadcore-module-manager-data.txt
           if-no-files-found: warn
           retention-days: 3
 
