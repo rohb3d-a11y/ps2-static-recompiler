@@ -27,7 +27,17 @@ static uint32_t reg_read(const IOPCPU *cpu, unsigned index) {
 }
 
 static void reg_write(IOPCPU *cpu, unsigned index, uint32_t value) {
-    if (index != 0u) cpu->r[index & 31u] = value;
+    if (index != 0u) {
+        cpu->r[index & 31u] = value;
+        cpu->instruction_write_reg = (uint8_t)(index & 31u);
+    }
+}
+
+static void schedule_load(IOPCPU *cpu, unsigned index, uint32_t value) {
+    if (index == 0u) return;
+    cpu->load_delay_reg = (uint8_t)(index & 31u);
+    cpu->load_delay_value = value;
+    cpu->load_delay_pending = 1u;
 }
 
 static int iop_physical(const IOPCPU *cpu, uint32_t address, uint32_t *physical) {
@@ -492,6 +502,11 @@ void iop_cpu_reset(IOPCPU *cpu) {
     cpu->pc = IOP_RESET_VECTOR;
     cpu->next_pc = IOP_RESET_VECTOR + 4u;
     cpu->cycles = 0u;
+    cpu->load_delay_value = 0u;
+    cpu->load_delay_reg = 0u;
+    cpu->load_delay_pending = 0u;
+    cpu->instruction_write_reg = 0xFFu;
+    cpu->load_delay_reserved = 0u;
     cpu->last_instruction = 0u;
     cpu->last_exception = 0u;
     cpu->last_bad_vaddr = 0u;
@@ -515,12 +530,16 @@ void iop_cpu_set_pc(IOPCPU *cpu, uint32_t pc) {
     cpu->next_pc = pc + 4u;
     cpu->delay_slot = 0u;
     cpu->branch_pc = 0u;
+    cpu->load_delay_pending = 0u;
+    cpu->instruction_write_reg = 0xFFu;
     cpu->halted = 0u;
 }
 
 
 IOPStepResult iop_cpu_step(IOPCPU *cpu) {
     uint32_t ins = 0u, pc, imm, address, value;
+    uint32_t delayed_value = 0u;
+    uint8_t delayed_reg = 0u, had_delayed_load = 0u;
     unsigned op, rs, rt;
     int was_delay;
     IOPStepResult status;
@@ -539,6 +558,14 @@ IOPStepResult iop_cpu_step(IOPCPU *cpu) {
     ++cpu->cycles;
     status = read_aligned(cpu, pc, 4u, pc, was_delay, IOP_EXC_IBE, &ins);
     if (status != IOP_STEP_OK) return status;
+
+    /* Snapshot the previous load before this instruction executes. Its value
+       is intentionally invisible to the current instruction's operands. */
+    had_delayed_load = cpu->load_delay_pending;
+    delayed_reg = cpu->load_delay_reg;
+    delayed_value = cpu->load_delay_value;
+    cpu->load_delay_pending = 0u;
+    cpu->instruction_write_reg = 0xFFu;
 
     cpu->last_instruction = ins;
     cpu->pc = cpu->next_pc;
@@ -603,7 +630,7 @@ IOPStepResult iop_cpu_step(IOPCPU *cpu) {
         if (status == IOP_STEP_OK) {
             if (op == 0x20u) value = (uint32_t)(int32_t)(int8_t)value;
             else if (op == 0x21u) value = (uint32_t)(int32_t)(int16_t)value;
-            reg_write(cpu, rt, value);
+            schedule_load(cpu, rt, value);
         }
         break;
     }
@@ -620,7 +647,7 @@ IOPStepResult iop_cpu_step(IOPCPU *cpu) {
                 static const uint32_t masks[4] = {0u,0xFF000000u,0xFFFF0000u,0xFFFFFF00u};
                 value = (old & masks[k]) | (word >> (k*8u));
             }
-            reg_write(cpu, rt, value);
+            schedule_load(cpu, rt, value);
         }
         break;
     }
@@ -654,6 +681,10 @@ IOPStepResult iop_cpu_step(IOPCPU *cpu) {
         break;
     }
 
+    /* The prior load retires after the immediately following instruction.
+       If that instruction also wrote the same GPR, its newer result wins. */
+    if (had_delayed_load && cpu->instruction_write_reg != delayed_reg)
+        cpu->r[delayed_reg] = delayed_value;
     cpu->r[0] = 0u;
     iop_tick_timers(cpu);
     iop_update_irq(cpu);
