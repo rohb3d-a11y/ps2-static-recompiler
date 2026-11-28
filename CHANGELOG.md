@@ -172,3 +172,12 @@
 - Added DMA1 normal and chain modes (REFE/CNT/NEXT/REF/REFS/CALL/RET/END), TTE/TIE support, checked memory access and VIF1 delivery.
 - Integrated VIF1/DMA1 MMIO into generated runtime and added an end-to-end DMA1 -> VIF1 -> VU1 memory regression. Added VU1/VIF1/DMA1 ASan/UBSan harnesses.
 - Verification is limited to the listed tested subsets. VU1 pipeline/timing and opcode coverage are incomplete; VIF1 stall/interrupt/path arbitration are incomplete; DMA1 DMAC D_STAT/INTC integration and timing/backpressure are incomplete. No full Vice City boot is claimed.
+
+
+## v16.25-dev — guest-visible EE syscall table
+
+- Replaced the host-only SetSyscall array with the PS2SDK EE kernel table at KSEG0 0x80011F80 (physical EE RAM offset 0x00011F80).
+- Syscall dispatch reads the guest-visible entry each time; guest-side writes and SetSyscall updates therefore share one source of truth.
+- SetSyscall writes invalidate cached FindAddress indexes when they create or remove a matching word.
+- FindAddress excludes the kernel-reserved first MiB from KUSEG/uncached user scan windows while retaining KSEG0/KSEG1 visibility. Added regression coverage for the retail three-alias-plus-kernel-table lookup sequence and guest table patching.
+- Synthetic regression/build coverage only; a complete Vice City title-screen boot is not yet verified.

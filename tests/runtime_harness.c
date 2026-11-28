@@ -91,12 +91,16 @@ int main(void) {
     if ((s32)c.r[2].lo != -22) return 53;
 
     /* FindAddress (0x83): word scan, KSEG alias normalization, and not-found case. */
+    /* User/KUSEG scans begin at 1 MiB; kernel low memory is KSEG-only. */
+    wr32(0x104000u, 0x11111111u); wr32(0x104004u, 0x12345678u); wr32(0x104008u, 0x33333333u);
     wr32(0x4000u, 0x11111111u); wr32(0x4004u, 0x12345678u); wr32(0x4008u, 0x33333333u);
-    call_nr(&c, 0x83, 0x4000u, 0x400Cu); c.r[6].lo = 0x12345678u; ps2_syscall(&c);
-    if ((u32)c.r[2].lo != 0x4004u) return 34;
+    call_nr(&c, 0x83, 0x104000u, 0x10400Cu); c.r[6].lo = 0x12345678u; ps2_syscall(&c);
+    if ((u32)c.r[2].lo != 0x104004u) return 34;
     call_nr(&c, 0x83, 0x80004000u, 0x8000400Cu); c.r[6].lo = 0x80123456u; ps2_syscall(&c);
     if ((u32)c.r[2].lo != 0u) return 35; /* target is not a value in this alias table */
     wr32(0x4004u, 0x80123456u);
+    call_nr(&c, 0x83, 0x4000u, 0x400Cu); c.r[6].lo = 0x80123456u; ps2_syscall(&c);
+    if ((u32)c.r[2].lo != 0u) return 62; /* low physical RAM is not in KUSEG scan window */
     call_nr(&c, 0x83, 0x80004000u, 0x8000400Cu); c.r[6].lo = 0x80123456u; ps2_syscall(&c);
     if ((u32)c.r[2].lo != 0x80004004u) return 36;
     call_nr(&c, 0x83, 0x80004000u, 0x8000400Cu); c.r[6].lo = 0x00123456u; ps2_syscall(&c);

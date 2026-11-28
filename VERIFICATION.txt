@@ -80,3 +80,10 @@ Retail ELF probe result
 GitHub Actions run 46024479884 downloaded and validated the actual user-supplied SLUS_205.52 ELF (3,907,760 bytes; ELF32 little-endian MIPS; entry 0x00100008) and built the translator/runtime successfully.
 The original run used a 300-second execution bound and reached 1,130 FindAddress syscall events at guest PC 0x0011BCD4 (512 printed events per trace stream). It did not reach a title screen. The workflow step is marked continue-on-error, so the overall Actions job success means the diagnostic job completed and uploaded its artifact, not that the game booted.
 The retail workflow now allows a 1,500-second run and can optionally download a user-provided BIOS via the PS2_BIOS_URL Actions secret. BIOS bytes are never uploaded as artifacts.
+
+
+Follow-up — guest-visible SetSyscall / retail FindAddress:
+- PS2SDK kernel table base verified as KSEG0 0x80011F80 (physical EE RAM offset 0x00011F80).
+- SetSyscall registration now writes guest EE RAM and invalidates FindAddress indexes for affected targets.
+- Added synthetic regression for three EE aliases followed by the kernel table's fourth match, guest-side syscall table patching, and KUSEG low-memory exclusion.
+- Retail Vice City boot/title screen remains unverified; this patch specifically addresses the missing guest-visible syscall-table entry suggested by the retail trace.
