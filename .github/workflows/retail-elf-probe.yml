@@ -67,7 +67,7 @@ jobs:
       - name: Inspect BIOS ROMDIR and IOPBTCONF
         if: hashFiles('scph77001-us.bin') != ''
         run: |
-          python3 tools/dump_iop_boot_config.py scph77001-us.bin | tee iop-bios-romdir.txt
+          python3 tools/dump_iop_boot_config.py scph77001-us.bin --dump-raw | tee iop-bios-romdir.txt
           python3 tools/disassemble_iopboot.py scph77001-us.bin --module RESET --load-base 0 | tee reset-ram-disasm.txt
           python3 tools/disassemble_iopboot.py scph77001-us.bin --module IOPBOOT | tee iopboot-rom-disasm.txt
           # Decode the EE KERNEL at its RAM mapping to trace the IOP boot handoff.
@@ -84,6 +84,7 @@ jobs:
           cp retail-findaddress-disasm.txt diagnostics/retail-findaddress-disasm.txt
           if [ -s iop-bios-romdir.txt ]; then cp iop-bios-romdir.txt diagnostics/iop-bios-romdir.txt; fi
           if [ -s ee-kernel-disasm.txt ]; then cp ee-kernel-disasm.txt diagnostics/ee-kernel-disasm.txt; fi
+          if [ -s iopboot-rom-disasm.txt ]; then cp iopboot-rom-disasm.txt diagnostics/retail-iopboot-rom-disasm.txt; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add diagnostics/
@@ -120,6 +121,22 @@ jobs:
           timeout --signal=INT --kill-after=5s 600s \
             ./ps2_recomp_v16 "${run_args[@]}" \
               2>&1 | tee retail-elf-trace.log
+
+      - name: Preserve bounded IOP config-scan evidence
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p diagnostics
+          if [ -s retail-elf-trace.log ]; then
+            grep -E '^\\[iop:(config-read|config-read-trace|boot-config-copy|boot-config|boot-module|boot-window|boot-path|pc-state|exception)' retail-elf-trace.log | tail -n 512 > diagnostics/retail-iop-config-scan.txt || true
+          fi
+          git add diagnostics/iop-bios-romdir.txt diagnostics/retail-iopboot-rom-disasm.txt diagnostics/retail-iop-config-scan.txt 2>/dev/null || true
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Preserve retail IOP config scan trace"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
 
       - name: Upload diagnostics (never upload the game ELF)
         if: always()
