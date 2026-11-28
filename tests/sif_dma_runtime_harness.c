@@ -103,6 +103,15 @@ int main(void) {
     if (!iop_read(dicr2, &reg) || (reg & (1u << 26)) != 0u) return 21;
     if (hw_read(ee_sif0, 4) & 0x100u) return 10;
 
-    puts("Runtime EE<->IOP SIF0/SIF1 linear FIFO harness: PASS");
+    /* Invalid EE DMA memory must stop STR and raise the D_STAT BUSERR flag. */
+    hw_write(ee_sif1 + 0x10u, 0xDEAD0000u, 4);
+    hw_write(ee_sif1 + 0x20u, 1u, 4);
+    hw_write(ee_sif1, 0x100u, 4);
+    if ((hw_read(ee_sif1, 4) & 0x100u) != 0u) return 22;
+    if (((uint32_t)hw_read(0x1000E010u, 4) & (1u << 15)) == 0u) return 23;
+    hw_write(0x1000E010u, 1u << 15, 4);
+    if (((uint32_t)hw_read(0x1000E010u, 4) & (1u << 15)) != 0u) return 24;
+
+    puts("Runtime EE<->IOP SIF0/SIF1 linear FIFO and bus-error harness: PASS");
     return 0;
 }
