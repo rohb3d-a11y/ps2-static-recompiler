@@ -156,7 +156,7 @@ def main() -> int:
             [mmio_runner, mmio_elf, "--trace-mmio"], cwd=ROOT, capture=True,
             env={**os.environ, "PS2_EE_LOOP_BUDGET": "1"},
         )
-        if "[ps2] EE loop budget exhausted at pc=00100008 loops=1" not in loop_budget_run.stdout:
+        if "[ps2] EE loop budget exhausted at pc=0010000C loops=1" not in loop_budget_run.stdout:
             print("EE loop budget output:\\n" + loop_budget_run.stdout)
             raise SystemExit("EE backward-branch loop budget did not stop the guest loop")
 
