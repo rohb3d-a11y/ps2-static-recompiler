@@ -1811,7 +1811,7 @@ static u64 g_ee_instruction_count = 0;
 static u32 g_ps2_call_depth = 0;
 static u32 g_syscall_count = 0, g_exception_count = 0, g_mmio_trace_count = 0;
 static u64 g_sif_getreg_calls = 0u, g_sif_smflag_polls = 0u;
-static u64 g_ee_iop_ram_write_count = 0u;
+static u64 g_ee_iop_ram_write_count = 0u, g_ee_sif_reg_write_count = 0u;
 static u32 g_sif_getreg_last_index = 0u, g_sif_getreg_last_value = 0u;
 static u32 g_findaddress_trace_count = 0;
 static u64 g_findaddress_cache_clock = 0u;
@@ -2815,7 +2815,12 @@ void ps2_syscall(Ctx* c) {
     case 120: /* SifSetDChain */
         sif_set_dchain(&g_sif, 1); result = 0; break;
     case 121: /* SifSetReg */
-        result = sif_set_reg(&g_sif, a0, a1) == SIF_OK ? 0 : -22; break;
+        result = sif_set_reg(&g_sif, a0, a1) == SIF_OK ? 0 : -22;
+        ++g_ee_sif_reg_write_count;
+        if (g_ee_sif_reg_write_count <= 64u)
+            fprintf(stderr, "[ee:sif-setreg] n=%llu reg=%08X value=%08X result=%d\\n",
+                (unsigned long long)g_ee_sif_reg_write_count, a0, a1, result);
+        break;
     case 122: /* SifGetReg */
         result = (s32)sif_get_reg(&g_sif, a0);
         ++g_sif_getreg_calls;
@@ -3088,8 +3093,14 @@ void hw_write(u32 a, u64 v, int size) {
         u32 value = (offset == SIF_REG_MSFLAG || offset == SIF_REG_SMFLAG)
             ? mmio_lane_value(p, size, v)
             : mmio_merge32_part(base, p, size, oldv, v);
+        const u32 before = oldv;
         if (sif_write_ee_reg(&g_sif, base, value) != SIF_OK)
             ps2_runtime_error("SIF register write failed", base, value);
+        ++g_ee_sif_reg_write_count;
+        if (g_ee_sif_reg_write_count <= 64u)
+            fprintf(stderr, "[ee:sif-mmio-write] n=%llu addr=%08X reg=%02X before=%08X value=%08X after=%08X\\n",
+                (unsigned long long)g_ee_sif_reg_write_count, a, offset, before, value,
+                sif_read_ee_reg(&g_sif, base));
         return;
     }
     if (p >= 0x12001000u && p < 0x12001004u) {
@@ -3918,8 +3929,11 @@ int main(int argc, char** argv) {
             g_sif_getreg_last_index, g_sif_getreg_last_value,
             sif_get_reg(&g_sif, SIF_LEGACY_REG_SMFLAG));
     { u32 word58 = 0u; memcpy(&word58, g_sif.iop_ram + 0x58u, sizeof(word58));
-      fprintf(stderr, "[ps2] EE writes into IOP RAM=%llu word58=%08X\n",
-            (unsigned long long)g_ee_iop_ram_write_count, word58); }
+      fprintf(stderr, "[ps2] EE writes into IOP RAM=%llu word58=%08X EE-SIF-writes=%llu MSFLAG=%08X SMFLAG=%08X\n",
+            (unsigned long long)g_ee_iop_ram_write_count, word58,
+            (unsigned long long)g_ee_sif_reg_write_count,
+            sif_read_ee_reg(&g_sif, SIF_EE_REG_BASE + SIF_REG_MSFLAG),
+            sif_read_ee_reg(&g_sif, SIF_EE_REG_BASE + SIF_REG_SMFLAG)); }
     fprintf(stderr, "[ps2] run finished: unimplemented=%u unmapped-mmio=%u strict=%d syscalls=%u exceptions=%u traced-mmio=%u\n",
             g_unimpl_count, g_hw_unmapped_count, g_strict_mode,
             g_syscall_count, g_exception_count, g_mmio_trace_count);
