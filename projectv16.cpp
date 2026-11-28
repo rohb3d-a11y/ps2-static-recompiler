@@ -1850,6 +1850,16 @@ void ps2_runtime_set_trace(int syscalls, int exceptions, int mmio) {
     g_findaddress_trace_count = 0;
     g_exception_count = 0;
     g_mmio_trace_count = 0;
+    g_iop_exc_last_code = UINT32_MAX;
+    g_iop_exc_last_pc = UINT32_MAX;
+    g_iop_exc_last_instruction = UINT32_MAX;
+    g_iop_exc_last_bad = UINT32_MAX;
+    g_iop_exc_last_cause = UINT32_MAX;
+    g_iop_exc_last_status = UINT32_MAX;
+    g_iop_exc_repeated = 0u;
+    g_iop_exc_unique_emitted = 0u;
+    g_iop_exc_suppression_reported = 0;
+    g_iop_exc_last_emitted = 0;
     memset(g_mmio_hot, 0, sizeof(g_mmio_hot));
 }
 u32 ps2_runtime_get_syscall_count(void) { return g_syscall_count; }
