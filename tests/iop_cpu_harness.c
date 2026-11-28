@@ -156,6 +156,7 @@ static void test_iop_scratchpad_mapping(void) {
         0x35290400u, /* ori t1,t1,0x0400 */
         0xAD090000u, /* sw t1,0(t0): scratchpad mapping register */
         0x8D0A0000u, /* lw t2,0(t0) */
+        0x00000000u, /* load delay slot */
         0xAC0A0100u, /* sw t2,0x0100(zero) */
 
         0x3C08FFFEu, /* lui t0,0xfffe */
@@ -164,6 +165,7 @@ static void test_iop_scratchpad_mapping(void) {
         0x35290000u, /* ori t1,t1,0 */
         0xAD090000u, /* sw t1,0(t0): second scratchpad mapping register */
         0x8D0A0000u, /* lw t2,0(t0) */
+        0x00000000u, /* load delay slot */
         0xAC0A0114u, /* sw t2,0x0114(zero) */
 
         0x3C081F80u, /* lui t0,0x1f80 */
@@ -172,6 +174,7 @@ static void test_iop_scratchpad_mapping(void) {
         0x35295678u, /* ori t1,t1,0x5678 */
         0xAD090000u, /* sw t1,0(t0): scratchpad bank 0 */
         0x8D0A0000u, /* lw t2,0(t0) */
+        0x00000000u, /* load delay slot */
         0xAC0A0104u, /* sw t2,0x0104(zero) */
 
         0x3C081F80u, /* lui t0,0x1f80 */
@@ -180,16 +183,19 @@ static void test_iop_scratchpad_mapping(void) {
         0x3529BABEu, /* ori t1,t1,0xbabe */
         0xAD090000u, /* sw t1,0(t0): scratchpad bank 1 */
         0x8D0A0000u, /* lw t2,0(t0) */
+        0x00000000u, /* load delay slot */
         0xAC0A0108u, /* sw t2,0x0108(zero) */
 
         0x3C08BF80u, /* lui t0,0xbf80 */
         0x35080400u, /* ori t0,t0,0x0400 */
         0x8D0A0000u, /* lw t2,0(t0): KSEG1 alias */
+        0x00000000u, /* load delay slot */
         0xAC0A010Cu, /* sw t2,0x010c(zero) */
 
         0x3C089F80u, /* lui t0,0x9f80 */
         0x35080400u, /* ori t0,t0,0x0400 */
         0x8D0A0000u, /* lw t2,0(t0): KSEG0 alias */
+        0x00000000u, /* load delay slot */
         0xAC0A0110u  /* sw t2,0x0110(zero) */
     };
     memcpy(ram + 0x1C00u, program, sizeof(program));
