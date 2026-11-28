@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Disassemble the raw IOPBOOT image stored in a PS2 BIOS ROMDIR.
+"""Disassemble raw MIPS modules directly from a PS2 BIOS ROMDIR.
 
-IOPBOOT is raw little-endian R3000A code, not an ELF/IRX. The observed SCPH-77001
-boot trace places the wait loop at IOP PC 0x558, corresponding to file offset
-0x158 when the ROM module is loaded at 0x400.
+RESET is inspected at a candidate RAM load base (normally zero), while IOPBOOT
+is inspected at its BIOS ROM mapping (normally 0xBFC00000 + ROM file offset).
+The tool never assumes that a runtime PC belongs to IOPBOOT: callers choose
+the module and load base explicitly.
 """
 from __future__ import annotations
 
@@ -135,37 +136,50 @@ def parse_bios_bytes(data: bytes):
     return entries, data
 
 
-def disassemble_iopboot(data: bytes, load_base: int = 0x400) -> str:
+def disassemble_module(data: bytes, module_name: str, load_base: int) -> str:
     entries, bios = parse_bios_bytes(data)
-    module = next((entry for entry in entries if entry[0] == "IOPBOOT"), None)
+    module = next((entry for entry in entries if entry[0] == module_name), None)
     if module is None:
-        raise ValueError("IOPBOOT is absent from BIOS ROMDIR")
+        raise ValueError(f"{module_name} is absent from BIOS ROMDIR")
     _, offset, size, _, _ = module
     payload = bios[offset:offset + size]
     if len(payload) < 4 or size % 4:
-        raise ValueError(f"IOPBOOT has invalid size: {size}")
+        raise ValueError(f"{module_name} has invalid code size: {size}")
     rows = [
         f"BIOS bytes: {len(bios)}",
-        f"IOPBOOT ROM offset: 0x{offset:08X}",
-        f"IOPBOOT bytes: 0x{size:X}",
-        f"assumed IOP RAM load base: 0x{load_base:08X}",
-        f"observed wait-loop PC 0x00000558 => module offset 0x{0x558 - load_base:X}",
+        f"module: {module_name}",
+        f"ROM offset: 0x{offset:08X}",
+        f"module bytes: 0x{size:X}",
+        f"candidate load base: 0x{load_base:08X}",
         "",
     ]
     for file_offset in range(0, size - 3, 4):
         word = struct.unpack_from("<I", payload, file_offset)[0]
-        pc = load_base + file_offset
-        marker = "  <== observed RAM[4] wait loop" if 0x550 <= pc <= 0x5A0 else ""
-        rows.append(f"{pc:08X}  {word:08X}  {decode_instruction(word, pc):<34}{marker}")
+        pc = (load_base + file_offset) & 0xFFFFFFFF
+        marker = "  <== runtime PC 0x00000558 comparison point" if pc == 0x558 else ""
+        rows.append(f"{pc:08X}  {word:08X}  {decode_instruction(word, pc):<38}{marker}")
     return "\n".join(rows) + "\n"
+
+
+def default_load_base(module_name: str, rom_offset: int) -> int:
+    if module_name.upper() == "RESET":
+        return 0x00000000
+    return (0xBFC00000 + rom_offset) & 0xFFFFFFFF
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("bios", nargs="?", default="scph77001-us.bin")
-    parser.add_argument("--load-base", type=lambda value: int(value, 0), default=0x400)
+    parser.add_argument("--module", default="RESET", help="ROMDIR module name (e.g. RESET or IOPBOOT)")
+    parser.add_argument("--load-base", type=lambda value: int(value, 0), default=None,
+                        help="candidate address where this module is mapped/copied")
     args = parser.parse_args()
-    print(disassemble_iopboot(Path(args.bios).read_bytes(), args.load_base), end="")
+    entries, data = parse_bios_bytes(Path(args.bios).read_bytes())
+    selected = next((e for e in entries if e[0] == args.module), None)
+    if selected is None:
+        raise SystemExit(f"module {args.module} not found")
+    base = args.load_base if args.load_base is not None else default_load_base(args.module, selected[1])
+    print(disassemble_module(data, args.module, base), end="")
     return 0
 
 
