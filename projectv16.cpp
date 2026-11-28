@@ -1672,6 +1672,7 @@ void ps2_unimpl(Ctx* c, u32 pc, u32 word);
 void gs_init(void);
 void gs_gif_write(const R128* qword);
 void gs_vsync(void);
+void ps2_ee_intc_raise(u32 bits);
 void gs_shutdown(void);
 u16 gs_pad_read(u32 port);
 
@@ -1765,6 +1766,7 @@ static u32 g_next_tid = 1;
 static u32 g_current_tid = 1;
 static u32 g_intc_mask = 0, g_dmac_mask = 0;
 static u32 g_ee_intc_stat = 0u, g_ee_intc_mask = 0u;
+void ps2_ee_intc_raise(u32 bits) { g_ee_intc_stat |= bits; }
 static u32 g_main_stack_base = 0;
 static u32 g_main_stack_pointer = 0;
 static u32 g_heap_base = 0;
@@ -3959,7 +3961,7 @@ extern "C" void gs_init(void) {
 }
 
 extern "C" void gs_vsync(void) {
-    g_ee_intc_stat |= (1u << 2); /* VBLANK-start raises EE INTC IRQ2. */
+    ps2_ee_intc_raise(1u << 2); /* VBLANK-start raises EE INTC IRQ2. */
     if (!g_ctx || !g_sc || !g_rtv) return;
     MSG msg;
     while (PeekMessageA(&msg, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageA(&msg); }
