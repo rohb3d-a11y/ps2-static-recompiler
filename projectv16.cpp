@@ -2300,12 +2300,15 @@ static Ps2FindAddressIndex* ps2_findaddress_index(u32 target) {
     Ps2FindAddressIndex* oldest = &g_findaddress_cache[0];
     for (size_t i = 0; i < PS2_FINDADDRESS_CACHE_SLOTS; ++i) {
         Ps2FindAddressIndex* candidate = &g_findaddress_cache[i];
-        if (candidate->valid && candidate->target == target &&
-            candidate->iop_generation == g_findaddress_iop_generation &&
-            candidate->spr_generation == g_findaddress_spr_generation) {
-            candidate->last_used = ++g_findaddress_cache_clock;
-            ++g_findaddress_cache_hits;
-            return candidate;
+        if (candidate->valid && candidate->target == target) {
+            if (candidate->iop_generation == g_findaddress_iop_generation &&
+                candidate->spr_generation == g_findaddress_spr_generation) {
+                candidate->last_used = ++g_findaddress_cache_clock;
+                ++g_findaddress_cache_hits;
+                return candidate;
+            }
+            slot = candidate; /* Rebuild this target in place after IOP/SPR writes. */
+            break;
         }
         if (!candidate->valid && !slot) slot = candidate;
         if (candidate->valid && candidate->last_used < oldest->last_used) oldest = candidate;
@@ -2351,10 +2354,10 @@ static size_t ps2_findaddress_lower_bound(const u32* values, size_t count, u64 n
 
 u32 ps2_find_address(u32 start, u32 end, u32 target) {
     /* FindAddress enumerates every occurrence of a pointer by calling again
-       with previous_result+4. A full 32 MiB scan on every call is quadratic.
-       Index matching physical offsets once per target and RAM write generation,
-       then use binary search while preserving virtual alias ordering. The index
-       is invalidated only when a write touches or creates a matching word. */
+       with previous_result+4. A full memory scan on every call is quadratic.
+       Index EE RAM, IOP RAM, and scratchpad offsets once per target, then use
+       binary search while preserving virtual alias ordering. EE RAM writes
+       invalidate only affected matches; IOP/SPR writes invalidate by generation. */
     if (start > UINT32_MAX - 3u) return 0;
     u64 cursor = ((u64)start + 3u) & ~3ull;
     const u64 limit = (u64)end & ~3ull;
