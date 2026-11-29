@@ -2906,6 +2906,11 @@ void ps2_syscall(Ctx* c) {
             break;
         }
 
+        /* A stale error from an earlier, already-stopped DMA10 transfer
+           must not poison this new queued chain. An active receiver keeps
+           its current state and will report its own completion/error. */
+        if ((g_iop_dma.sif1.chcr & (1u << 24)) == 0u)
+            g_iop_dma.sif1.error = 0u;
         u32 transfer_id = 0u;
         if (sif_dma_begin(&g_sif, &transfer_id) != SIF_OK) {
             result = -12;
