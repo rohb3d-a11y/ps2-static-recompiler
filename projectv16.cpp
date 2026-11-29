@@ -3731,7 +3731,7 @@ static void ps2_ee_sif_dma_write(u32 address, u64 value, int size, u32 base) {
         ch->chain_tag_irq = 0u;
         ch->chain_tag_spr = 0u;
         if (was_active && g_iop_trace)
-            fprintf(stderr, "[ee:sif-dma-stop] channel=%s chcr=%08X madr=%08X qwc=%08X\\n",
+            fprintf(stderr, "[ee:sif-dma-stop] channel=%s chcr=%08X madr=%08X qwc=%08X\n",
                     ch == &g_ee_sif1 ? "SIF1" : "SIF0",
                     ch->chcr, ch->madr, ch->qwc);
     }
