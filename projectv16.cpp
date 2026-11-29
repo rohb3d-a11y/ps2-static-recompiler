@@ -3296,6 +3296,40 @@ static int ps2_iop_dma_write_memory(void* opaque, u32 address, const void* sourc
     u32 physical = ps2_iop_physical_bus_address(address);
     if (!source || (u64)physical + bytes > sizeof(g_sif.iop_ram)) return 0;
     memcpy(g_sif.iop_ram + physical, source, bytes);
+    /* LOADCORE is copied by the IOP DMA engine, not by CPU store instructions.
+       The CPU memory-write callback therefore cannot explain code words that
+       differ from the ROM image. Trace DMA writes that intersect the live
+       LOADCORE dispatcher, its export table, or the boot-config staging area. */
+    if (g_iop_trace) {
+        static u32 dma_write_trace_count = 0u;
+        const u64 write_end = (u64)physical + bytes;
+        const int touches_loadcore = physical < 0x600u && write_end > 0x500u;
+        const int touches_exports = physical < 0x1CE0u && write_end > 0x1C60u;
+        const int touches_config = physical < 0x20100u && write_end > 0x20000u;
+        if ((touches_loadcore || touches_exports || touches_config) &&
+            dma_write_trace_count < 128u) {
+            ++dma_write_trace_count;
+            fprintf(stderr,
+                "[iop:dma-memory-write] n=%u address=%08X physical=%08X bytes=%zu "
+                "loadcore=%d exports=%d config=%d data=",
+                dma_write_trace_count, address, physical, bytes,
+                touches_loadcore, touches_exports, touches_config);
+            const size_t preview = bytes < 32u ? bytes : 32u;
+            for (size_t i = 0u; i < preview; ++i)
+                fprintf(stderr, "%02X", g_sif.iop_ram[physical + i]);
+            if (bytes > preview) fprintf(stderr, "...");
+            fputc('\n', stderr);
+            if (touches_loadcore) {
+                const u32 dump_start = physical > 0x500u ? physical : 0x500u;
+                const u32 dump_end = write_end < 0x600u ? (u32)write_end : 0x600u;
+                for (u32 at = dump_start & ~3u; at < dump_end; at += 4u) {
+                    u32 word = 0u;
+                    memcpy(&word, g_sif.iop_ram + at, sizeof(word));
+                    fprintf(stderr, "[iop:dma-loadcore-word] %08X: %08X\n", at, word);
+                }
+            }
+        }
+    }
     ps2_iop_ram_write_mark();
     return 1;
 }
