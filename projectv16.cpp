@@ -2940,8 +2940,7 @@ void ps2_syscall(Ctx* c) {
         iop_dma_service(&g_iop_dma);
         if (g_iop_dma.sif1.error != 0u)
             sif_dma_fail_pending(&g_sif);
-        else if ((g_iop_dma.sif1.chcr & (1u << 24)) != 0u ||
-                 g_iop_dma.sif1.busy != 0u)
+        else if (g_iop_dma.sif1.busy != 0u)
             sif_dma_mark_in_progress(&g_sif);
         else if (sif_fifo_available(&g_sif, 0) == 0u)
             sif_dma_complete_pending(&g_sif);
@@ -3568,9 +3567,7 @@ static int ps2_iop_bus_write(void* opaque, u32 address, unsigned width, u32 valu
     if (iop_dma_write_register(&g_iop_dma, physical, width, value)) {
         if (iop_sif1_chcr_write && g_iop_dma.sif1.error != 0u)
             sif_dma_fail_pending(&g_sif);
-        else if (iop_sif1_start &&
-                 ((g_iop_dma.sif1.chcr & (1u << 24)) != 0u ||
-                  g_iop_dma.sif1.busy != 0u))
+        else if (iop_sif1_start && g_iop_dma.sif1.busy != 0u)
             sif_dma_mark_in_progress(&g_sif);
         else if (iop_sif1_start && sif_fifo_available(&g_sif, 0) == 0u)
             sif_dma_complete_pending(&g_sif);
@@ -3735,8 +3732,7 @@ static void ps2_ee_sif_dma_service(void) {
             iop_dma_service(&g_iop_dma);
             if (g_iop_dma.sif1.error != 0u)
                 sif_dma_fail_pending(&g_sif);
-            else if ((g_iop_dma.sif1.chcr & (1u << 24)) != 0u ||
-                     g_iop_dma.sif1.busy != 0u)
+            else if (g_iop_dma.sif1.busy != 0u)
                 sif_dma_mark_in_progress(&g_sif);
             else if (sif_fifo_available(&g_sif, 0) == 0u)
                 sif_dma_complete_pending(&g_sif);
