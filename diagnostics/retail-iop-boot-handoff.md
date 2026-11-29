@@ -220,6 +220,20 @@ Use the next successful retail workflow artifact to capture:
 
 Only after those facts are known should the EE-side handoff be implemented. The target is the real sequence that lets IOPBOOT/LOADCORE continue and lets the IOP SIFCMD module initialize; not an injected flag or a skipped wait.
 
+## EE SIF0 destination-chain receiver implemented (verification pending)
+
+The branch now has an EE channel-5 destination-chain receiver for the SIF0 path used by `sceSifSetDChain()`:
+
+- CHCR.MOD=chain is distinguished from the previous linear-QWC test path.
+- A started chain receiver with an empty SIF0 FIFO remains active; it does not falsely complete merely because the programmed QWC is zero.
+- The receiver consumes the 64-bit EE destination DMAtag header from the SIF0 FIFO. It accepts CNT (ID 0), CNTS (ID 1), and END (ID 7), validates 16-byte alignment, handles RAM and scratchpad destinations, and copies each QWC payload.
+- END terminates after its payload. An IRQ tag also terminates when CHCR.TIE is set. Completion updates EE D_STAT; malformed IDs, addresses, or out-of-range destinations stop the channel and set BUSERR.
+- The service is retried when the IOP DMA MMIO path runs, so an EE receiver already waiting on an empty FIFO can resume as IOP SIF0 sends the tag and data.
+
+The runtime SIF harness now includes a two-tag IOP chain (CNT followed by END), with 16-byte payloads to two EE RAM destinations. It starts EE SIF0 with CHCR=0x184 before starting the IOP sender, then checks empty-FIFO wait, both payloads, EE channel completion, IOP completion and tag-IRQ flags, and write-one-to-clear acknowledgements.
+
+**Important limitation:** this is the first EE SIF0 destination-chain implementation, not a verified full DMAC implementation. It does not yet implement every destination tag/control detail, every EE source-chain mode for SIF1, or all possible interrupt/resume combinations. The full regression suite and retail ELF probe have not run on this commit because recent GitHub Actions jobs fail before acquiring any runner (empty runner name and zero executed steps). No retail boot or gameplay success is claimed.
+
 ## Current milestone status
 
 - ROMDIR/IOPBTCONF byte facts: verified.
