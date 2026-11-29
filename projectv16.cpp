@@ -2173,7 +2173,7 @@ static void ps2_iop_trace_memory_write(const char* engine, u32 address,
     for (size_t i = 0u; i < preview; ++i)
         fprintf(stderr, "%02X", destination[i]);
     if (bytes > preview) fprintf(stderr, "...");
-    fputc('\\n', stderr);
+    fputc('\n', stderr);
 
     if (touches_loadcore) {
         const u32 dump_start = physical > 0x500u ? physical : 0x500u;
