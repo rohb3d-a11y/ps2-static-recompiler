@@ -265,11 +265,17 @@ static void service_sif1_chain(IOPDMAState *dma) {
             ch->remaining_words = count & 0x00FFFFFFu;
             ch->tag_end = (count & (1u << 31)) != 0u;
             ch->tag_active = 1u;
-            if (ch->remaining_words == 0u && ch->tag_end) {
+            if (ch->remaining_words == 0u) {
+                const int end = ch->tag_end != 0u;
                 ch->tag_source = 0u;
+                ch->tag_end = 0u;
                 ch->tag_active = 0u;
-                dma_complete(dma, ch, 10u, 0);
-                return;
+                if (end) {
+                    dma_complete(dma, ch, 10u, 0);
+                    return;
+                }
+                /* Empty non-END tags carry no payload; consume the next tag. */
+                continue;
             }
         }
         uint32_t available_words = sif_fifo_available(dma->sif, 0) / 4u;
