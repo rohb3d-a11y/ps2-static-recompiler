@@ -2942,7 +2942,7 @@ void ps2_syscall(Ctx* c) {
         if (g_iop_trace)
             fprintf(stderr,
                 "[ee:sifsetdma-chain] id=%u descriptors=%u bytes=%llu "
-                "iop_dma10_chcr=%08X fifo=%u status=%d\\n",
+                "iop_dma10_chcr=%08X fifo=%u status=%d\n",
                 transfer_id, a1, (unsigned long long)(wire_bytes - (u64)a1 * 8u),
                 g_iop_dma.sif1.chcr, sif_fifo_available(&g_sif, 0),
                 sif_dma_status(&g_sif, transfer_id));
