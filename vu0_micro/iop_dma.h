@@ -21,7 +21,6 @@ extern "C" {
 #define IOP_DMA_CHCR_CO (1u << 9)
 #define IOP_DMA_CHCR_LI (1u << 10)
 #define IOP_DMA_CHCR_STR (1u << 24)
-#define IOP_DMA_CHCR_DIR (1u << 0)
 
 typedef int (*IOPDmaReadMemory)(void *opaque, uint32_t address,
                                 void *destination, size_t bytes);
