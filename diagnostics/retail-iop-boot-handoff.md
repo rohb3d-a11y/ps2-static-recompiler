@@ -220,6 +220,20 @@ Use the next successful retail workflow artifact to capture:
 
 Only after those facts are known should the EE-side handoff be implemented. The target is the real sequence that lets IOPBOOT/LOADCORE continue and lets the IOP SIFCMD module initialize; not an injected flag or a skipped wait.
 
+## EE SIF1 / IOP DMA10 transfer path updated (verification pending)
+
+The EE `SifSetDma` syscall (119) no longer calls the synchronous `sif_submit_dma()` memory-copy shortcut. It now:
+
+- Validates the complete descriptor list before sending anything: EE source spans must be in EE RAM, IOP destinations must resolve through the canonical IOP RAM decoder, and byte sizes must be non-zero and divisible by four.
+- Encodes each transfer as the 8-byte destination-chain header consumed by the existing IOP DMA10 SIF1 receiver: 32-bit IOP physical destination followed by a 32-bit word count; the final descriptor sets END.
+- Sends the header and payload through the EE→IOP SIF1 FIFO and invokes the IOP DMA service. The IOP channel 10 chain receiver performs the actual IOP RAM writes through its memory callback.
+- Returns a transfer ID with positive `SifDmaStat` while queued/in progress, `-1` after channel-10 completion, and `-2` after a DMA error. A second SIF transfer is rejected with `-16` while one chain remains pending, avoiding interleaving END-terminated chains.
+- Rejects a transfer list whose complete encoded payload cannot fit in the currently free 64 KiB FIFO capacity (`-12`). This is a deliberate bounded implementation, not yet the streaming/backpressure behavior needed for arbitrarily large retail transfers.
+
+The runtime-tracing suite now has a synthetic syscall-119 case that checks the descriptor is queued as a 24-byte SIF1 packet (8-byte tag + 16-byte payload) and remains pending when DMA10 is not armed. The IOP DMA harness separately exercises DMA10 chain parsing, payload reception, END completion, and status transitions.
+
+**Verification limitation:** none of the latest GitHub Actions jobs acquired a runner (empty `runner_name`, zero executed steps). Therefore the new code has not yet passed compilation or runtime tests in CI, and no claim is made that GTA Vice City boots or reaches gameplay. In particular, SIF1 transfers larger than the free FIFO capacity still need a queued streaming pump and end-to-end testing against the retail BIOS/game.
+
 ## EE SIF0 destination-chain receiver implemented (verification pending)
 
 The branch now has an EE channel-5 destination-chain receiver for the SIF0 path used by `sceSifSetDChain()`:
