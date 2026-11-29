@@ -2187,15 +2187,12 @@ static void ps2_iop_trace_memory_write(const char* engine, u32 address,
     }
 }
 
-static void ps2_iop_trace_sif_set_dma_write(const SIFDmaTransfer* transfer) {
-    if (!transfer || transfer->size == 0u) return;
+static u8* ps2_iop_sif_set_dma_destination(const SIFDmaTransfer* transfer) {
+    if (!transfer || transfer->size == 0u) return NULL;
     u8* source = NULL;
     if (!ps2_mem_span(transfer->src, transfer->size, &source) ||
-        !ps2_iop_is_ee_ram_span(source, transfer->size)) return;
-    u8* destination = sif_iop_memory(&g_sif, transfer->dest, transfer->size);
-    if (destination)
-        ps2_iop_trace_memory_write("sifsetdma", transfer->dest,
-                                   destination, transfer->size);
+        !ps2_iop_is_ee_ram_span(source, transfer->size)) return NULL;
+    return sif_iop_memory(&g_sif, transfer->dest, transfer->size);
 }
 
 static void ps2_mark_guest_write(u8* destination, u32 bytes) {
@@ -2871,10 +2868,16 @@ void ps2_syscall(Ctx* c) {
         const SIFResult r = sif_submit_dma(&g_sif, ps2_ram, PS2_RAM_SIZE, transfers, a1, &transfer_id);
         if (r != SIF_OK) { result = r == SIF_ERR_CAPACITY ? -12 : -22; break; }
         for (u32 i = 0; i < a1; ++i) {
-            ps2_iop_trace_sif_set_dma_write(&transfers[i]);
-            u8* destination = NULL;
-            if (ps2_mem_span(transfers[i].dest, transfers[i].size, &destination))
+            u8* destination = ps2_iop_sif_set_dma_destination(&transfers[i]);
+            if (destination) {
+                ps2_iop_trace_memory_write("sifsetdma", transfers[i].dest,
+                                           destination, transfers[i].size);
                 ps2_mark_guest_write(destination, transfers[i].size);
+            } else {
+                destination = NULL;
+                if (ps2_mem_span(transfers[i].dest, transfers[i].size, &destination))
+                    ps2_mark_guest_write(destination, transfers[i].size);
+            }
         }
         result = (s32)transfer_id;
         break;
