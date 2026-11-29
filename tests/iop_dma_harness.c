@@ -213,9 +213,11 @@ static void test_sif_dma_status_transitions(void) {
     assert(sif);
     sif_init(sif);
     assert(sif_dma_begin(sif, &first) == SIF_OK && first != 0u);
-    assert(sif_dma_status(sif, first) == 0); /* queued */
+    assert(sif_dma_status(sif, first) == 1); /* queued */
+    sif_dma_mark_in_progress(sif);
+    assert(sif_dma_status(sif, first) == 0); /* active */
     assert(sif_dma_begin(sif, &second) == SIF_OK && second != first);
-    assert(sif_dma_status(sif, second) == 0);
+    assert(sif_dma_status(sif, second) == 1);
     sif_dma_set_status(sif, second, -2); /* failed */
     assert(sif_dma_status(sif, second) == -2);
     sif_dma_complete_pending(sif);
