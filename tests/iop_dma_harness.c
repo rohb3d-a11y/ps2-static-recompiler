@@ -84,6 +84,41 @@ static void test_sif1_receive_normal_and_resume(void) {
     free(ram);
 }
 
+static void test_sif1_chain_skips_zero_qwc_tag(void) {
+    SIFState *sif = (SIFState *)calloc(1, sizeof(*sif));
+    uint8_t *ram = (uint8_t *)calloc(1, SIF_IOP_RAM_SIZE);
+    const uint32_t empty_tag[2] = {0x00001800u, 0u};
+    const uint32_t data_tag[2] = {0x00002000u, 1u};
+    const uint32_t end_tag[2] = {0u, 0x80000000u};
+    const uint32_t payload = 0xDEC0AD42u;
+    assert(sif && ram);
+    TestBus context = {ram, SIF_IOP_RAM_SIZE, 0u};
+    IOPDmaBus bus = {&context, mem_read, mem_write, raise_irq};
+    IOPDMAState dma;
+    sif_init(sif);
+    iop_dma_init(&dma, sif, &bus);
+    write_reg(&dma, IOP_DMA_DPCR2, 0x0000FF00u);
+    write_reg(&dma, IOP_DMA_DICR, 1u << 23);
+    write_reg(&dma, IOP_DMA_DICR2, 1u << 19);
+
+    /* Empty non-END tag, one-word data tag, then an empty END tag. */
+    assert(sif_ee_send(sif, empty_tag, sizeof(empty_tag)) == SIF_OK);
+    assert(sif_ee_send(sif, data_tag, sizeof(data_tag)) == SIF_OK);
+    assert(sif_ee_send(sif, &payload, sizeof(payload)) == SIF_OK);
+    assert(sif_ee_send(sif, end_tag, sizeof(end_tag)) == SIF_OK);
+
+    write_reg(&dma, IOP_DMA_D10_BASE, 0u);
+    write_reg(&dma, IOP_DMA_D10_BASE + 4u, 0u);
+    write_reg(&dma, IOP_DMA_D10_BASE + 8u,
+              IOP_DMA_CHCR_STR | IOP_DMA_CHCR_LI);
+    assert((read_reg(&dma, IOP_DMA_D10_BASE + 8u) & IOP_DMA_CHCR_STR) == 0u);
+    assert(r32(ram, 0x2000u) == payload);
+    assert((dma.dicr2 & (1u << 27)) != 0u);
+    assert(sif_fifo_available(sif, 0) == 0u);
+    free(sif);
+    free(ram);
+}
+
 static void test_sif0_chain_tte_and_tag_irq(void) {
     SIFState *sif = (SIFState *)calloc(1, sizeof(*sif));
     uint8_t *ram = (uint8_t *)calloc(1, SIF_IOP_RAM_SIZE);
@@ -174,6 +209,7 @@ static void test_sif0_chain_resumes_after_fifo_full(void) {
 
 int main(void) {
     test_sif1_receive_normal_and_resume();
+    test_sif1_chain_skips_zero_qwc_tag();
     test_sif0_chain_tte_and_tag_irq();
     test_sif0_chain_resumes_after_fifo_full();
     puts("IOP SIF DMA tests: PASS");
