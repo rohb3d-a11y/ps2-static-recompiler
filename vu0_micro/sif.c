@@ -296,6 +296,14 @@ void sif_dma_complete_pending(SIFState *state) {
     }
 }
 
+void sif_dma_fail_pending(SIFState *state) {
+    if (!state) return;
+    for (uint32_t i = 0u; i < SIF_DMA_HISTORY; ++i) {
+        SIFDmaRecord *record = &state->dma_history[i];
+        if (record->used && record->status > 0) record->status = -2;
+    }
+}
+
 void sif_set_dchain(SIFState *state, int enabled) {
     if (state) state->dchain_enabled = enabled ? 1u : 0u;
 }
