@@ -2866,28 +2866,78 @@ void ps2_syscall(Ctx* c) {
     }
     case 118: /* SifDmaStat */
         result = sif_dma_status(&g_sif, a0); break;
-    case 119: { /* SifSetDma(SIFDmaTransfer*, count) */
+    case 119: { /* SifSetDma: EE->IOP SIF1 destination-chain transfer. */
         if (a1 == 0u || a1 > SIF_MAX_DMA_TRANSFERS) { result = -22; break; }
-        const u64 bytes64 = (u64)a1 * sizeof(SIFDmaTransfer);
+        const u64 descriptor_bytes = (u64)a1 * sizeof(SIFDmaTransfer);
         u8* raw = NULL;
-        if (bytes64 > UINT32_MAX || !ps2_mem_span(a0, (u32)bytes64, &raw)) { result = -22; break; }
-        SIFDmaTransfer transfers[SIF_MAX_DMA_TRANSFERS];
-        memcpy(transfers, raw, (size_t)bytes64);
-        u32 transfer_id = 0u;
-        const SIFResult r = sif_submit_dma(&g_sif, ps2_ram, PS2_RAM_SIZE, transfers, a1, &transfer_id);
-        if (r != SIF_OK) { result = r == SIF_ERR_CAPACITY ? -12 : -22; break; }
-        for (u32 i = 0; i < a1; ++i) {
-            u8* destination = ps2_iop_sif_set_dma_destination(&transfers[i]);
-            if (destination) {
-                ps2_iop_trace_memory_write("sifsetdma", transfers[i].dest,
-                                           destination, transfers[i].size);
-                ps2_mark_guest_write(destination, transfers[i].size);
-            } else {
-                destination = NULL;
-                if (ps2_mem_span(transfers[i].dest, transfers[i].size, &destination))
-                    ps2_mark_guest_write(destination, transfers[i].size);
+        if (descriptor_bytes > UINT32_MAX ||
+            !ps2_mem_span(a0, (u32)descriptor_bytes, &raw)) { result = -22; break; }
+
+        /* This HLE path represents one IOP DMA10 chain at a time. Do not
+           append a second END-terminated chain behind a still-pending one. */
+        for (u32 i = 0u; i < SIF_DMA_HISTORY; ++i) {
+            if (g_sif.dma_history[i].used && g_sif.dma_history[i].status > 0) {
+                result = -16; /* EBUSY */
+                break;
             }
         }
+        if (result == -16) break;
+
+        SIFDmaTransfer transfers[SIF_MAX_DMA_TRANSFERS];
+        u8* sources[SIF_MAX_DMA_TRANSFERS];
+        u8* destinations[SIF_MAX_DMA_TRANSFERS];
+        u64 wire_bytes = 0u;
+        memcpy(transfers, raw, (size_t)descriptor_bytes);
+        int valid = 1;
+        for (u32 i = 0u; i < a1; ++i) {
+            if (transfers[i].size == 0u || (transfers[i].size & 3u) != 0u ||
+                transfers[i].size / 4u > 0x00FFFFFFu ||
+                !ps2_mem_span(transfers[i].src, transfers[i].size, &sources[i]) ||
+                !ps2_iop_is_ee_ram_span(sources[i], transfers[i].size) ||
+                !(destinations[i] = ps2_iop_sif_set_dma_destination(&transfers[i]))) {
+                valid = 0;
+                break;
+            }
+            wire_bytes += 8u + transfers[i].size;
+        }
+        if (!valid) { result = -22; break; }
+        if (wire_bytes > SIF_FIFO_CAPACITY - sif_fifo_available(&g_sif, 0)) {
+            result = -12; /* FIFO cannot accept the complete chain atomically. */
+            break;
+        }
+
+        u32 transfer_id = 0u;
+        if (sif_dma_begin(&g_sif, &transfer_id) != SIF_OK) {
+            result = -12;
+            break;
+        }
+        for (u32 i = 0u; i < a1; ++i) {
+            const uintptr_t destination_offset =
+                (uintptr_t)destinations[i] - (uintptr_t)g_sif.iop_ram;
+            u32 tag[2] = {
+                (u32)destination_offset,
+                transfers[i].size / 4u | (i + 1u == a1 ? 0x80000000u : 0u)
+            };
+            if (sif_ee_send(&g_sif, tag, sizeof(tag)) != SIF_OK ||
+                sif_ee_send(&g_sif, sources[i], transfers[i].size) != SIF_OK) {
+                sif_dma_set_status(&g_sif, transfer_id, -2);
+                result = -12;
+                break;
+            }
+        }
+        if (result == -12) break;
+
+        iop_dma_service(&g_iop_dma);
+        if ((g_iop_dma.sif1.chcr & (1u << 24)) == 0u &&
+            sif_fifo_available(&g_sif, 0) == 0u)
+            sif_dma_complete_pending(&g_sif);
+        if (g_iop_trace)
+            fprintf(stderr,
+                "[ee:sifsetdma-chain] id=%u descriptors=%u bytes=%llu "
+                "iop_dma10_chcr=%08X fifo=%u status=%d\\n",
+                transfer_id, a1, (unsigned long long)(wire_bytes - (u64)a1 * 8u),
+                g_iop_dma.sif1.chcr, sif_fifo_available(&g_sif, 0),
+                sif_dma_status(&g_sif, transfer_id));
         result = (s32)transfer_id;
         break;
     }
@@ -3497,7 +3547,13 @@ static int ps2_iop_bus_write(void* opaque, u32 address, unsigned width, u32 valu
         ps2_iop_trace_sif_access(1, address, offset, written);
         return ok;
     }
+    const int iop_sif1_chcr_write =
+        (physical & ~3u) == IOP_DMA_D10_BASE + 8u;
     if (iop_dma_write_register(&g_iop_dma, physical, width, value)) {
+        if (iop_sif1_chcr_write &&
+            (g_iop_dma.sif1.chcr & (1u << 24)) == 0u &&
+            sif_fifo_available(&g_sif, 0) == 0u)
+            sif_dma_complete_pending(&g_sif);
         /* An IOP DMA write can make SIF0 FIFO data available to a waiting EE receiver. */
         ps2_ee_sif_dma_service();
         return 1;
@@ -3657,6 +3713,9 @@ static void ps2_ee_sif_dma_service(void) {
             g_ee_sif1.madr += bytes;
             g_ee_sif1.qwc -= words;
             iop_dma_service(&g_iop_dma);
+            if ((g_iop_dma.sif1.chcr & (1u << 24)) == 0u &&
+                sif_fifo_available(&g_sif, 0) == 0u)
+                sif_dma_complete_pending(&g_sif);
         }
         if (g_ee_sif1.qwc == 0u && g_ee_sif1.active)
             ps2_ee_dma_complete(&g_ee_sif1, 6u);
