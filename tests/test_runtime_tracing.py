@@ -176,7 +176,7 @@ def main() -> int:
         ]
         sifsetdma_words += [0] * (16 - len(sifsetdma_words))
         sifsetdma_words += [
-            0x00100060, 0x00003000, 16, 0,  # src, IOP dest, byte size, attr
+            0x00100050, 0x00003000, 16, 0,  # src, IOP dest, byte size, attr
             0x44332211, 0x88776655, 0xCCBBAA99, 0x00FFEEDD,
         ]
         make_elf(sifsetdma_words, sifsetdma_elf)
