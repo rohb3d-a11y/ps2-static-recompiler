@@ -207,7 +207,25 @@ static void test_sif0_chain_resumes_after_fifo_full(void) {
     free(ram);
 }
 
+static void test_sif_dma_status_transitions(void) {
+    SIFState *sif = (SIFState *)calloc(1, sizeof(*sif));
+    uint32_t first = 0u, second = 0u;
+    assert(sif);
+    sif_init(sif);
+    assert(sif_dma_begin(sif, &first) == SIF_OK && first != 0u);
+    assert(sif_dma_status(sif, first) == 1); /* queued */
+    assert(sif_dma_begin(sif, &second) == SIF_OK && second != first);
+    assert(sif_dma_status(sif, second) == 1);
+    sif_dma_set_status(sif, second, -2); /* failed */
+    assert(sif_dma_status(sif, second) == -2);
+    sif_dma_complete_pending(sif);
+    assert(sif_dma_status(sif, first) == -1); /* completed */
+    assert(sif_dma_status(sif, second) == -2); /* failure is not overwritten */
+    free(sif);
+}
+
 int main(void) {
+    test_sif_dma_status_transitions();
     test_sif1_receive_normal_and_resume();
     test_sif1_chain_skips_zero_qwc_tag();
     test_sif0_chain_tte_and_tag_irq();
