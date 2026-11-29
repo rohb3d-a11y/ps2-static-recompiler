@@ -103,6 +103,44 @@ def main() -> int:
             print("FindAddress focused trace output:\\n" + alias_run.stdout)
             raise SystemExit("FindAddress focused trace omitted its input arguments or result")
 
+        # SifSetDma writes into IOP RAM, so its cache-generation update must
+        # target the IOP destination (not the numerically overlapping EE RAM).
+        # Prime FindAddress with a miss, copy a word into the watched LOADCORE
+        # range via syscall 119, then require the rebuilt index to find it.
+        sif_dma_elf = work / "sifsetdma_iop_invalidation.elf"
+        sif_dma_words = [
+            0x3C041C00,  # FindAddress start: IOP RAM window
+            0x3C051C20,  # FindAddress end: 2 MiB later
+            0x3C06DEAD,
+            0x34C6BEEF,  # target word DEADBEEF
+            0x24030083, 0x0000000C,  # FindAddress miss; prime empty index
+            0x3C040010,  # a0 = descriptor at 0x00100080
+            0x34840080,
+            0x24050001,  # a1 = one transfer
+            0x24030077, 0x0000000C,  # SifSetDma syscall 119
+            0x3C041C00, 0x3C051C20,
+            0x3C06DEAD, 0x34C6BEEF,
+            0x24030083, 0x0000000C,  # FindAddress must now find the copied word
+            0x03E00008, 0,
+        ]
+        sif_dma_words += [0] * ((0x80 - len(sif_dma_words) * 4) // 4)
+        sif_dma_words += [0x00100090, 0x00000550, 4, 0]  # EE src, IOP dst, size, attr
+        sif_dma_words += [0xDEADBEEF]
+        make_elf(sif_dma_words, sif_dma_elf)
+        sif_dma_out = work / "sifsetdma_iop_invalidation_out"
+        run([translator, sif_dma_elf, "-o", sif_dma_out], cwd=ROOT)
+        sif_dma_runner = work / "sifsetdma_iop_invalidation_runner"
+        run([gcc, "-std=c11", "-O0", "-DPS2_NO_GS", "-I", sif_dma_out,
+             *generated_sources(sif_dma_out), "-lm", "-o", sif_dma_runner], cwd=ROOT)
+        sif_dma_run = run([sif_dma_runner, sif_dma_elf, "--trace-syscalls", "--iop-trace"],
+                          cwd=ROOT, capture=True)
+        for expected in ("result=1C000550", "[iop:sifsetdma-memory-write]",
+                         "[iop:sifsetdma-loadcore-word] 00000550: DEADBEEF",
+                         "EE writes into IOP RAM=1"):
+            if expected not in sif_dma_run.stdout:
+                print("SifSetDma IOP invalidation output:\\n" + sif_dma_run.stdout)
+                raise SystemExit(f"SifSetDma IOP destination/cache-generation check missed {expected}")
+
         # FindAddress is an enumerator: repeated calls advance through virtual aliases.
         # Its target index must be reused until an EE RAM write changes the contents.
         indexed_elf = work / "find_address_index.elf"
