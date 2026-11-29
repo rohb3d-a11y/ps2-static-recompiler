@@ -263,6 +263,39 @@ int32_t sif_dma_status(const SIFState *state, uint32_t transfer_id) {
     return -1;
 }
 
+SIFResult sif_dma_begin(SIFState *state, uint32_t *transfer_id) {
+    if (!state || !transfer_id) return SIF_ERR_ARGUMENT;
+    uint32_t id = state->next_dma_id++;
+    if (id == 0u) id = state->next_dma_id++;
+    SIFDmaRecord *record = &state->dma_history[state->dma_cursor];
+    record->id = id;
+    record->status = 1; /* Positive means queued or in progress. */
+    record->used = 1u;
+    state->dma_cursor = (state->dma_cursor + 1u) % SIF_DMA_HISTORY;
+    ++state->dma_count;
+    *transfer_id = id;
+    return SIF_OK;
+}
+
+void sif_dma_set_status(SIFState *state, uint32_t transfer_id, int32_t status) {
+    if (!state || transfer_id == 0u) return;
+    for (uint32_t i = 0u; i < SIF_DMA_HISTORY; ++i) {
+        SIFDmaRecord *record = &state->dma_history[i];
+        if (record->used && record->id == transfer_id) {
+            record->status = status;
+            return;
+        }
+    }
+}
+
+void sif_dma_complete_pending(SIFState *state) {
+    if (!state) return;
+    for (uint32_t i = 0u; i < SIF_DMA_HISTORY; ++i) {
+        SIFDmaRecord *record = &state->dma_history[i];
+        if (record->used && record->status > 0) record->status = -1;
+    }
+}
+
 void sif_set_dchain(SIFState *state, int enabled) {
     if (state) state->dchain_enabled = enabled ? 1u : 0u;
 }
