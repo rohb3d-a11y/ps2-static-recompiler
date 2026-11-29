@@ -2875,17 +2875,16 @@ void ps2_syscall(Ctx* c) {
 
         /* This HLE path represents one IOP DMA10 chain at a time. Do not
            append a second END-terminated chain behind a still-pending one. */
+        int transfer_pending = 0;
         for (u32 i = 0u; i < SIF_DMA_HISTORY; ++i) {
             if (g_sif.dma_history[i].used && g_sif.dma_history[i].status == 0) {
-                result = 0; /* SifSetDma returns zero when no transfer ID is available. */
+                transfer_pending = 1;
                 break;
             }
         }
-        if (result == 0) {
-            int pending = 0;
-            for (u32 i = 0u; i < SIF_DMA_HISTORY; ++i)
-                if (g_sif.dma_history[i].used && g_sif.dma_history[i].status == 0) pending = 1;
-            if (pending) break;
+        if (transfer_pending) {
+            result = 0; /* SifSetDma returns zero when no transfer ID is available. */
+            break;
         }
 
         SIFDmaTransfer transfers[SIF_MAX_DMA_TRANSFERS];
