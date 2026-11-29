@@ -2181,7 +2181,7 @@ static void ps2_iop_trace_memory_write(const char* engine, u32 address,
         for (u32 at = dump_start & ~3u; at < dump_end; at += 4u) {
             u32 word = 0u;
             memcpy(&word, g_sif.iop_ram + at, sizeof(word));
-            fprintf(stderr, "[iop:%s-loadcore-word] %08X: %08X\\n",
+            fprintf(stderr, "[iop:%s-loadcore-word] %08X: %08X\n",
                     engine, at, word);
         }
     }
