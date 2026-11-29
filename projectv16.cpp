@@ -2867,21 +2867,26 @@ void ps2_syscall(Ctx* c) {
     case 118: /* SifDmaStat */
         result = sif_dma_status(&g_sif, a0); break;
     case 119: { /* SifSetDma: EE->IOP SIF1 destination-chain transfer. */
-        if (a1 == 0u || a1 > SIF_MAX_DMA_TRANSFERS) { result = -22; break; }
+        if (a1 == 0u || a1 > SIF_MAX_DMA_TRANSFERS) { result = 0; break; }
         const u64 descriptor_bytes = (u64)a1 * sizeof(SIFDmaTransfer);
         u8* raw = NULL;
         if (descriptor_bytes > UINT32_MAX ||
-            !ps2_mem_span(a0, (u32)descriptor_bytes, &raw)) { result = -22; break; }
+            !ps2_mem_span(a0, (u32)descriptor_bytes, &raw)) { result = 0; break; }
 
         /* This HLE path represents one IOP DMA10 chain at a time. Do not
            append a second END-terminated chain behind a still-pending one. */
         for (u32 i = 0u; i < SIF_DMA_HISTORY; ++i) {
-            if (g_sif.dma_history[i].used && g_sif.dma_history[i].status > 0) {
-                result = -16; /* EBUSY */
+            if (g_sif.dma_history[i].used && g_sif.dma_history[i].status == 0) {
+                result = 0; /* SifSetDma returns zero when no transfer ID is available. */
                 break;
             }
         }
-        if (result == -16) break;
+        if (result == 0) {
+            int pending = 0;
+            for (u32 i = 0u; i < SIF_DMA_HISTORY; ++i)
+                if (g_sif.dma_history[i].used && g_sif.dma_history[i].status == 0) pending = 1;
+            if (pending) break;
+        }
 
         SIFDmaTransfer transfers[SIF_MAX_DMA_TRANSFERS];
         u8* sources[SIF_MAX_DMA_TRANSFERS];
@@ -2900,9 +2905,9 @@ void ps2_syscall(Ctx* c) {
             }
             wire_bytes += 8u + transfers[i].size;
         }
-        if (!valid) { result = -22; break; }
+        if (!valid) { result = 0; break; }
         if (wire_bytes > SIF_FIFO_CAPACITY - sif_fifo_available(&g_sif, 0)) {
-            result = -12; /* FIFO cannot accept the complete chain atomically. */
+            result = 0; /* FIFO cannot accept the complete chain atomically. */
             break;
         }
 
@@ -2913,9 +2918,10 @@ void ps2_syscall(Ctx* c) {
             g_iop_dma.sif1.error = 0u;
         u32 transfer_id = 0u;
         if (sif_dma_begin(&g_sif, &transfer_id) != SIF_OK) {
-            result = -12;
+            result = 0;
             break;
         }
+        int send_ok = 1;
         for (u32 i = 0u; i < a1; ++i) {
             const uintptr_t destination_offset =
                 (uintptr_t)destinations[i] - (uintptr_t)g_sif.iop_ram;
@@ -2926,11 +2932,11 @@ void ps2_syscall(Ctx* c) {
             if (sif_ee_send(&g_sif, tag, sizeof(tag)) != SIF_OK ||
                 sif_ee_send(&g_sif, sources[i], transfers[i].size) != SIF_OK) {
                 sif_dma_set_status(&g_sif, transfer_id, -2);
-                result = -12;
+                send_ok = 0;
                 break;
             }
         }
-        if (result == -12) break;
+        if (!send_ok) { result = 0; break; }
 
         iop_dma_service(&g_iop_dma);
         if (g_iop_dma.sif1.error != 0u)
