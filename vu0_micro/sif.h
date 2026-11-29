@@ -93,6 +93,7 @@ SIFResult sif_submit_dma(SIFState *state,
                          uint32_t *transfer_id);
 int32_t sif_dma_status(const SIFState *state, uint32_t transfer_id);
 SIFResult sif_dma_begin(SIFState *state, uint32_t *transfer_id);
+void sif_dma_mark_in_progress(SIFState *state);
 void sif_dma_set_status(SIFState *state, uint32_t transfer_id, int32_t status);
 void sif_dma_complete_pending(SIFState *state);
 void sif_dma_fail_pending(SIFState *state);
