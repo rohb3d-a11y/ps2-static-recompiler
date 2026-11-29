@@ -134,6 +134,62 @@ int main(void) {
     if (!iop_read(dicr2, &reg) || (reg & (1u << 26)) != 0u) return 21;
     if (hw_read(ee_sif0, 4) & 0x100u) return 10;
 
+    /* EE SIF0 is a destination-chain receiver (SifSetDChain CHCR=0x184).
+       It must wait with an empty FIFO, then consume the two IOP-provided
+       64-bit destination tags and their payloads in order. */
+    {
+        const uint8_t chain_payload0[16] = {
+            0xA0,0xA1,0xA2,0xA3,0xA4,0xA5,0xA6,0xA7,
+            0xA8,0xA9,0xAA,0xAB,0xAC,0xAD,0xAE,0xAF
+        };
+        const uint8_t chain_payload1[16] = {
+            0xB0,0xB1,0xB2,0xB3,0xB4,0xB5,0xB6,0xB7,
+            0xB8,0xB9,0xBA,0xBB,0xBC,0xBD,0xBE,0xBF
+        };
+        memset(ps2_ram + 0x7000u, 0, 32u);
+        memcpy(iop_ram + 0x4000u, chain_payload0, sizeof(chain_payload0));
+        memcpy(iop_ram + 0x5000u, chain_payload1, sizeof(chain_payload1));
+
+        /* IOP SIF0 chain descriptors: 32-bit source address/flags + word count.
+           TTE bytes after each IOP tag are the EE's 64-bit destination DMAtag. */
+        *(uint32_t *)(void *)(iop_ram + 0x3000u) = 0x00004000u;
+        *(uint32_t *)(void *)(iop_ram + 0x3004u) = 4u;
+        *(uint32_t *)(void *)(iop_ram + 0x3008u) = 0x00000001u; /* CNT, QWC=1 */
+        *(uint32_t *)(void *)(iop_ram + 0x300Cu) = 0x00007000u;
+        *(uint32_t *)(void *)(iop_ram + 0x3010u) = 0xC0005000u; /* IRQ + END */
+        *(uint32_t *)(void *)(iop_ram + 0x3014u) = 4u;
+        *(uint32_t *)(void *)(iop_ram + 0x3018u) = 0x70000001u; /* END, QWC=1 */
+        *(uint32_t *)(void *)(iop_ram + 0x301Cu) = 0x00007010u;
+
+        hw_write(ee_sif0 + 0x20u, 0u, 4);
+        hw_write(ee_sif0, 0x184u, 4);
+        if ((hw_read(ee_sif0, 4) & 0x100u) == 0u ||
+            ((uint32_t)hw_read(0x1000E010u, 4) & (1u << 5)) != 0u) {
+            fputs("EE SIF0 chain receiver did not remain active on an empty FIFO\\n", stderr);
+            return 28;
+        }
+
+        if (!iop_write(d9 + 0x0Cu, 0x3000u) ||
+            !iop_write(d9 + 0x08u,
+                       (1u << 24) | (1u << 10) | (1u << 8) | 1u)) {
+            fputs("IOP SIF0 chain sender failed to start\\n", stderr);
+            return 29;
+        }
+        if (!equal_bytes(ps2_ram + 0x7000u, chain_payload0, sizeof(chain_payload0)) ||
+            !equal_bytes(ps2_ram + 0x7010u, chain_payload1, sizeof(chain_payload1))) {
+            fputs("EE SIF0 destination-chain payload mismatch\\n", stderr);
+            return 30;
+        }
+        if ((hw_read(ee_sif0, 4) & 0x100u) != 0u ||
+            ((uint32_t)hw_read(0x1000E010u, 4) & (1u << 5)) == 0u) {
+            fputs("EE SIF0 destination-chain END did not complete the channel\\n", stderr);
+            return 31;
+        }
+        hw_write(0x1000E010u, 1u << 5, 4);
+        if (((uint32_t)hw_read(0x1000E010u, 4) & (1u << 5)) != 0u) return 32;
+        if (!iop_read(d9 + 8u, &reg) || (reg & (1u << 24)) != 0u) return 33;
+    }
+
     /* Invalid EE DMA memory must stop STR and raise the D_STAT BUSERR flag. */
     hw_write(ee_sif1 + 0x10u, 0xDEAD0000u, 4);
     hw_write(ee_sif1 + 0x20u, 1u, 4);
