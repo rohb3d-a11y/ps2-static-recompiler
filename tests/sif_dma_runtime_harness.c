@@ -164,24 +164,24 @@ int main(void) {
         hw_write(ee_sif0, 0x184u, 4);
         if ((hw_read(ee_sif0, 4) & 0x100u) == 0u ||
             ((uint32_t)hw_read(0x1000E010u, 4) & (1u << 5)) != 0u) {
-            fputs("EE SIF0 chain receiver did not remain active on an empty FIFO\\n", stderr);
+            fputs("EE SIF0 chain receiver did not remain active on an empty FIFO\n", stderr);
             return 28;
         }
 
         if (!iop_write(d9 + 0x0Cu, 0x3000u) ||
             !iop_write(d9 + 0x08u,
                        (1u << 24) | (1u << 10) | (1u << 8) | 1u)) {
-            fputs("IOP SIF0 chain sender failed to start\\n", stderr);
+            fputs("IOP SIF0 chain sender failed to start\n", stderr);
             return 29;
         }
         if (!equal_bytes(ps2_ram + 0x7000u, chain_payload0, sizeof(chain_payload0)) ||
             !equal_bytes(ps2_ram + 0x7010u, chain_payload1, sizeof(chain_payload1))) {
-            fputs("EE SIF0 destination-chain payload mismatch\\n", stderr);
+            fputs("EE SIF0 destination-chain payload mismatch\n", stderr);
             return 30;
         }
         if ((hw_read(ee_sif0, 4) & 0x100u) != 0u ||
             ((uint32_t)hw_read(0x1000E010u, 4) & (1u << 5)) == 0u) {
-            fputs("EE SIF0 destination-chain END did not complete the channel\\n", stderr);
+            fputs("EE SIF0 destination-chain END did not complete the channel\n", stderr);
             return 31;
         }
         hw_write(0x1000E010u, 1u << 5, 4);
@@ -189,7 +189,7 @@ int main(void) {
         if (!iop_read(d9 + 8u, &reg) || (reg & (1u << 24)) != 0u) return 33;
         if (!iop_read(dicr2, &reg) ||
             (reg & ((1u << 26) | (1u << 9))) != ((1u << 26) | (1u << 9))) {
-            fputs("IOP SIF0 chain completion/tag IRQ missing\\n", stderr);
+            fputs("IOP SIF0 chain completion/tag IRQ missing\n", stderr);
             return 34;
         }
         iop_write(dicr2, (1u << 26) | (1u << 9) | (1u << 18) | (1u << 19));
