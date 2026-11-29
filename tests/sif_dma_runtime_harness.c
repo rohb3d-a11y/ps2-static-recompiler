@@ -69,6 +69,29 @@ int main(void) {
     hw_write(0x1000E010u, 1u << 6, 4);
     if ((uint32_t)hw_read(0x1000E010u, 4) & (1u << 6)) return 12;
     if (!iop_read(d10 + 0x08u, &reg) || (reg & (1u << 24))) return 5;
+
+    /* The IOP's 2 MiB RAM is mirrored in the 8 MiB physical aperture.
+       Channel 10 must normalize MADR 0x00201000 to RAM offset 0x1000. */
+    {
+        const uint8_t mirror_payload[16] = {
+            0xD1,0xC2,0xB3,0xA4,0x95,0x86,0x77,0x68,
+            0x59,0x4A,0x3B,0x2C,0x1D,0x0E,0xF1,0xE2
+        };
+        memcpy(ps2_ram + 0x4200u, mirror_payload, sizeof(mirror_payload));
+        if (!iop_write(d10 + 0x00u, 0x00201000u) ||
+            !iop_write(d10 + 0x04u, 4u) ||
+            !iop_write(d10 + 0x08u, 1u << 24)) return 25;
+        hw_write(ee_sif1 + 0x10u, 0x4200u, 4);
+        hw_write(ee_sif1 + 0x20u, 1u, 4);
+        hw_write(ee_sif1, 0x100u, 4);
+        if (!equal_bytes(iop_ram + 0x1000u, mirror_payload,
+                         sizeof(mirror_payload))) {
+            fputs("IOP 2 MiB RAM mirror payload mismatch\\n", stderr);
+            return 26;
+        }
+        if (!iop_read(d10 + 0x08u, &reg) || (reg & (1u << 24))) return 27;
+    }
+
     if (!iop_read(dicr2, &reg) || (reg & (1u << 27)) == 0u) return 18;
     iop_write(dicr2, (1u << 27) | (1u << 18) | (1u << 19));
     if (!iop_read(dicr2, &reg) || (reg & (1u << 27)) != 0u) return 19;
