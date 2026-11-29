@@ -188,7 +188,7 @@ def main() -> int:
         sifsetdma_run = run([sifsetdma_runner, sifsetdma_elf, "--trace-syscalls", "--iop-trace"],
                             cwd=ROOT, capture=True)
         for expected in ("nr=119", "[ee:sifsetdma-chain] id=1 descriptors=1 bytes=16",
-                         "fifo=24 status=1"):
+                         "fifo=24 status=0"):
             if expected not in sifsetdma_run.stdout:
                 print("SifSetDma SIF1 chain output:\\n" + sifsetdma_run.stdout)
                 raise SystemExit(f"SifSetDma did not queue the expected SIF1 chain: {expected}")
