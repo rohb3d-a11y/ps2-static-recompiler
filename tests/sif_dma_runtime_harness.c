@@ -86,7 +86,7 @@ int main(void) {
         hw_write(ee_sif1, 0x100u, 4);
         if (!equal_bytes(iop_ram + 0x1000u, mirror_payload,
                          sizeof(mirror_payload))) {
-            fputs("IOP 2 MiB RAM mirror payload mismatch\\n", stderr);
+            fputs("IOP 2 MiB RAM mirror payload mismatch\n", stderr);
             return 26;
         }
         if (!iop_read(d10 + 0x08u, &reg) || (reg & (1u << 24))) return 27;
