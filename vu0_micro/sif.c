@@ -269,7 +269,7 @@ SIFResult sif_dma_begin(SIFState *state, uint32_t *transfer_id) {
     if (id == 0u) id = state->next_dma_id++;
     SIFDmaRecord *record = &state->dma_history[state->dma_cursor];
     record->id = id;
-    record->status = 1; /* Positive means queued or in progress. */
+    record->status = 0; /* Zero means queued or in progress; negative means done. */
     record->used = 1u;
     state->dma_cursor = (state->dma_cursor + 1u) % SIF_DMA_HISTORY;
     ++state->dma_count;
@@ -292,7 +292,7 @@ void sif_dma_complete_pending(SIFState *state) {
     if (!state) return;
     for (uint32_t i = 0u; i < SIF_DMA_HISTORY; ++i) {
         SIFDmaRecord *record = &state->dma_history[i];
-        if (record->used && record->status > 0) record->status = -1;
+        if (record->used && record->status == 0) record->status = -1;
     }
 }
 
@@ -300,7 +300,7 @@ void sif_dma_fail_pending(SIFState *state) {
     if (!state) return;
     for (uint32_t i = 0u; i < SIF_DMA_HISTORY; ++i) {
         SIFDmaRecord *record = &state->dma_history[i];
-        if (record->used && record->status > 0) record->status = -2;
+        if (record->used && record->status == 0) record->status = -2;
     }
 }
 
