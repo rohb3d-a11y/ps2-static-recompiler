@@ -152,14 +152,13 @@ int main(void) {
 
         /* IOP SIF0 chain descriptors: 32-bit source address/flags + word count.
            TTE bytes after each IOP tag are the EE's 64-bit destination DMAtag. */
-        *(uint32_t *)(void *)(iop_ram + 0x3000u) = 0x00004000u;
-        *(uint32_t *)(void *)(iop_ram + 0x3004u) = 4u;
-        *(uint32_t *)(void *)(iop_ram + 0x3008u) = 0x00000001u; /* CNT, QWC=1 */
-        *(uint32_t *)(void *)(iop_ram + 0x300Cu) = 0x00007000u;
-        *(uint32_t *)(void *)(iop_ram + 0x3010u) = 0xC0005000u; /* IRQ + END */
-        *(uint32_t *)(void *)(iop_ram + 0x3014u) = 4u;
-        *(uint32_t *)(void *)(iop_ram + 0x3018u) = 0x70000001u; /* END, QWC=1 */
-        *(uint32_t *)(void *)(iop_ram + 0x301Cu) = 0x00007010u;
+        {
+            const uint32_t iop_tags[8] = {
+                0x00004000u, 4u, 0x00000001u, 0x00007000u,
+                0xC0005000u, 4u, 0x70000001u, 0x00007010u
+            };
+            memcpy(iop_ram + 0x3000u, iop_tags, sizeof(iop_tags));
+        }
 
         hw_write(ee_sif0 + 0x20u, 0u, 4);
         hw_write(ee_sif0, 0x184u, 4);
@@ -188,6 +187,14 @@ int main(void) {
         hw_write(0x1000E010u, 1u << 5, 4);
         if (((uint32_t)hw_read(0x1000E010u, 4) & (1u << 5)) != 0u) return 32;
         if (!iop_read(d9 + 8u, &reg) || (reg & (1u << 24)) != 0u) return 33;
+        if (!iop_read(dicr2, &reg) ||
+            (reg & ((1u << 26) | (1u << 9))) != ((1u << 26) | (1u << 9))) {
+            fputs("IOP SIF0 chain completion/tag IRQ missing\\n", stderr);
+            return 34;
+        }
+        iop_write(dicr2, (1u << 26) | (1u << 9) | (1u << 18) | (1u << 19));
+        if (!iop_read(dicr2, &reg) || (reg & ((1u << 26) | (1u << 9))) != 0u)
+            return 35;
     }
 
     /* Invalid EE DMA memory must stop STR and raise the D_STAT BUSERR flag. */
@@ -199,6 +206,6 @@ int main(void) {
     hw_write(0x1000E010u, 1u << 15, 4);
     if (((uint32_t)hw_read(0x1000E010u, 4) & (1u << 15)) != 0u) return 24;
 
-    puts("Runtime EE<->IOP SIF0/SIF1 linear FIFO and bus-error harness: PASS");
+    puts("Runtime EE<->IOP SIF0 chain/linear FIFO and bus-error harness: PASS");
     return 0;
 }
