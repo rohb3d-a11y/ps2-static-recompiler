@@ -2135,6 +2135,69 @@ static int ps2_mem_span(u32 addr, u32 bytes, u8** out) {
     *out = ps2_ram + phys;
     return 1;
 }
+static int ps2_iop_is_ee_ram_span(const u8* memory, size_t bytes) {
+    const uintptr_t address = (uintptr_t)memory;
+    const uintptr_t begin = (uintptr_t)ps2_ram;
+    return memory && address >= begin &&
+        address - begin <= PS2_RAM_SIZE &&
+        bytes <= (size_t)(PS2_RAM_SIZE - (address - begin));
+}
+
+/* Trace every bulk path that can modify shared IOP RAM, not only channel DMA. */
+static void ps2_iop_trace_memory_write(const char* engine, u32 address,
+                                       const u8* destination, size_t bytes) {
+    static u32 memory_write_trace_count = 0u;
+    if (!g_iop_trace || !engine || !destination || bytes == 0u ||
+        bytes > UINT32_MAX) return;
+
+    const uintptr_t pointer = (uintptr_t)destination;
+    const uintptr_t begin = (uintptr_t)g_sif.iop_ram;
+    if (pointer < begin || pointer - begin > sizeof(g_sif.iop_ram) ||
+        bytes > sizeof(g_sif.iop_ram) - (pointer - begin)) return;
+
+    const u32 physical = (u32)(pointer - begin);
+    const u64 write_end = (u64)physical + (u64)bytes;
+    const int touches_loadcore = physical < 0x600u && write_end > 0x500u;
+    const int touches_exports = physical < 0x1CE0u && write_end > 0x1C60u;
+    const int touches_config = physical < 0x20100u && write_end > 0x20000u;
+    if (!(touches_loadcore || touches_exports || touches_config) ||
+        memory_write_trace_count >= 128u) return;
+
+    ++memory_write_trace_count;
+    fprintf(stderr,
+        "[iop:%s-memory-write] n=%u address=%08X physical=%08X bytes=%zu "
+        "loadcore=%d exports=%d config=%d data=",
+        engine, memory_write_trace_count, address, physical, bytes,
+        touches_loadcore, touches_exports, touches_config);
+    const size_t preview = bytes < 32u ? bytes : 32u;
+    for (size_t i = 0u; i < preview; ++i)
+        fprintf(stderr, "%02X", destination[i]);
+    if (bytes > preview) fprintf(stderr, "...");
+    fputc('\\n', stderr);
+
+    if (touches_loadcore) {
+        const u32 dump_start = physical > 0x500u ? physical : 0x500u;
+        const u32 dump_end = write_end < 0x600u ? (u32)write_end : 0x600u;
+        for (u32 at = dump_start & ~3u; at < dump_end; at += 4u) {
+            u32 word = 0u;
+            memcpy(&word, g_sif.iop_ram + at, sizeof(word));
+            fprintf(stderr, "[iop:%s-loadcore-word] %08X: %08X\\n",
+                    engine, at, word);
+        }
+    }
+}
+
+static void ps2_iop_trace_sif_set_dma_write(const SIFDmaTransfer* transfer) {
+    if (!transfer || transfer->size == 0u) return;
+    u8* source = NULL;
+    if (!ps2_mem_span(transfer->src, transfer->size, &source) ||
+        !ps2_iop_is_ee_ram_span(source, transfer->size)) return;
+    u8* destination = sif_iop_memory(&g_sif, transfer->dest, transfer->size);
+    if (destination)
+        ps2_iop_trace_memory_write("sifsetdma", transfer->dest,
+                                   destination, transfer->size);
+}
+
 static void ps2_mark_guest_write(u8* destination, u32 bytes) {
     if (!destination || bytes == 0u) return;
     const uintptr_t dst = (uintptr_t)destination;
@@ -2808,6 +2871,7 @@ void ps2_syscall(Ctx* c) {
         const SIFResult r = sif_submit_dma(&g_sif, ps2_ram, PS2_RAM_SIZE, transfers, a1, &transfer_id);
         if (r != SIF_OK) { result = r == SIF_ERR_CAPACITY ? -12 : -22; break; }
         for (u32 i = 0; i < a1; ++i) {
+            ps2_iop_trace_sif_set_dma_write(&transfers[i]);
             u8* destination = NULL;
             if (ps2_mem_span(transfers[i].dest, transfers[i].size, &destination))
                 ps2_mark_guest_write(destination, transfers[i].size);
@@ -3284,52 +3348,37 @@ static u32 ps2_iop_physical_bus_address(u32 address) {
     return address;
 }
 
+static u8* ps2_iop_dma_memory_span(u32 address, size_t bytes,
+                                         u32* physical) {
+    if (!physical || bytes == 0u || bytes > UINT32_MAX) return NULL;
+    /* Share the canonical decoder with the IOP CPU/SIF RAM API. The 2 MiB
+       IOP RAM is mirrored in the 8 MiB physical aperture. */
+    u8* memory = sif_iop_memory(&g_sif, address, bytes);
+    if (!memory) return NULL;
+    const uintptr_t pointer = (uintptr_t)memory;
+    const uintptr_t begin = (uintptr_t)g_sif.iop_ram;
+    if (pointer < begin || pointer - begin > sizeof(g_sif.iop_ram) ||
+        bytes > sizeof(g_sif.iop_ram) - (pointer - begin)) return NULL;
+    *physical = (u32)(pointer - begin);
+    return memory;
+}
+
 static int ps2_iop_dma_read_memory(void* opaque, u32 address, void* destination, size_t bytes) {
     (void)opaque;
-    u32 physical = ps2_iop_physical_bus_address(address);
-    if (!destination || (u64)physical + bytes > sizeof(g_sif.iop_ram)) return 0;
-    memcpy(destination, g_sif.iop_ram + physical, bytes);
+    u32 physical = 0u;
+    u8* source = ps2_iop_dma_memory_span(address, bytes, &physical);
+    if (!destination || !source) return 0;
+    (void)physical;
+    memcpy(destination, source, bytes);
     return 1;
 }
 static int ps2_iop_dma_write_memory(void* opaque, u32 address, const void* source, size_t bytes) {
     (void)opaque;
-    u32 physical = ps2_iop_physical_bus_address(address);
-    if (!source || (u64)physical + bytes > sizeof(g_sif.iop_ram)) return 0;
-    memcpy(g_sif.iop_ram + physical, source, bytes);
-    /* LOADCORE is copied by the IOP DMA engine, not by CPU store instructions.
-       The CPU memory-write callback therefore cannot explain code words that
-       differ from the ROM image. Trace DMA writes that intersect the live
-       LOADCORE dispatcher, its export table, or the boot-config staging area. */
-    if (g_iop_trace) {
-        static u32 dma_write_trace_count = 0u;
-        const u64 write_end = (u64)physical + bytes;
-        const int touches_loadcore = physical < 0x600u && write_end > 0x500u;
-        const int touches_exports = physical < 0x1CE0u && write_end > 0x1C60u;
-        const int touches_config = physical < 0x20100u && write_end > 0x20000u;
-        if ((touches_loadcore || touches_exports || touches_config) &&
-            dma_write_trace_count < 128u) {
-            ++dma_write_trace_count;
-            fprintf(stderr,
-                "[iop:dma-memory-write] n=%u address=%08X physical=%08X bytes=%zu "
-                "loadcore=%d exports=%d config=%d data=",
-                dma_write_trace_count, address, physical, bytes,
-                touches_loadcore, touches_exports, touches_config);
-            const size_t preview = bytes < 32u ? bytes : 32u;
-            for (size_t i = 0u; i < preview; ++i)
-                fprintf(stderr, "%02X", g_sif.iop_ram[physical + i]);
-            if (bytes > preview) fprintf(stderr, "...");
-            fputc('\n', stderr);
-            if (touches_loadcore) {
-                const u32 dump_start = physical > 0x500u ? physical : 0x500u;
-                const u32 dump_end = write_end < 0x600u ? (u32)write_end : 0x600u;
-                for (u32 at = dump_start & ~3u; at < dump_end; at += 4u) {
-                    u32 word = 0u;
-                    memcpy(&word, g_sif.iop_ram + at, sizeof(word));
-                    fprintf(stderr, "[iop:dma-loadcore-word] %08X: %08X\n", at, word);
-                }
-            }
-        }
-    }
+    u32 physical = 0u;
+    u8* destination = ps2_iop_dma_memory_span(address, bytes, &physical);
+    if (!source || !destination) return 0;
+    memcpy(destination, source, bytes);
+    ps2_iop_trace_memory_write("dma", address, destination, bytes);
     ps2_iop_ram_write_mark();
     return 1;
 }
