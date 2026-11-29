@@ -165,6 +165,34 @@ def main() -> int:
                 print("SifSetDChain/SifStopDma syscall output:\\n" + dchain_run.stdout)
                 raise SystemExit(f"SIF0 chain syscall dispatch missed {expected}")
 
+        # SifSetDma must serialize EE->IOP descriptors onto the SIF1 FIFO
+        # and leave SifDmaStat pending until IOP DMA10 consumes the END tag.
+        sifsetdma_elf = work / "sifsetdma_sif1_chain.elf"
+        sifsetdma_words = [
+            0x3C040010, 0x34840040,  # a0 = descriptor at 0x00100040
+            0x24050001,              # a1 = one transfer
+            0x24030077, 0x0000000C,  # SifSetDma syscall 119
+            0x03E00008, 0,
+        ]
+        sifsetdma_words += [0] * (16 - len(sifsetdma_words))
+        sifsetdma_words += [
+            0x00100060, 0x00003000, 16, 0,  # src, IOP dest, byte size, attr
+            0x44332211, 0x88776655, 0xCCBBAA99, 0x00FFEEDD,
+        ]
+        make_elf(sifsetdma_words, sifsetdma_elf)
+        sifsetdma_out = work / "sifsetdma_sif1_chain_out"
+        run([translator, sifsetdma_elf, "-o", sifsetdma_out], cwd=ROOT)
+        sifsetdma_runner = work / "sifsetdma_sif1_chain_runner"
+        run([gcc, "-std=c11", "-O0", "-DPS2_NO_GS", "-I", sifsetdma_out,
+             *generated_sources(sifsetdma_out), "-lm", "-o", sifsetdma_runner], cwd=ROOT)
+        sifsetdma_run = run([sifsetdma_runner, sifsetdma_elf, "--trace-syscalls", "--iop-trace"],
+                            cwd=ROOT, capture=True)
+        for expected in ("nr=119", "[ee:sifsetdma-chain] id=1 descriptors=1 bytes=16",
+                         "fifo=24 status=1"):
+            if expected not in sifsetdma_run.stdout:
+                print("SifSetDma SIF1 chain output:\\n" + sifsetdma_run.stdout)
+                raise SystemExit(f"SifSetDma did not queue the expected SIF1 chain: {expected}")
+
         # FindAddress is an enumerator: repeated calls advance through virtual aliases.
         # Its target index must be reused until an EE RAM write changes the contents.
         indexed_elf = work / "find_address_index.elf"
