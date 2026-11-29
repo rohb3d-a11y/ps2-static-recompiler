@@ -141,6 +141,30 @@ def main() -> int:
                 print("SifSetDma IOP invalidation output:\\n" + sif_dma_run.stdout)
                 raise SystemExit(f"SifSetDma IOP destination/cache-generation check missed {expected}")
 
+        # SifSetDChain (syscall 120) must arm the real EE SIF0 CHCR,
+        # and SifStopDma (107) must clear STR rather than only toggling an
+        # unused SIFState flag.
+        dchain_elf = work / "sif_dchain_syscalls.elf"
+        dchain_words = [
+            0x24030078, 0x0000000C,  # SifSetDChain: syscall 120
+            0x2403006B, 0x0000000C,  # SifStopDma: syscall 107
+            0x03E00008, 0,
+        ]
+        make_elf(dchain_words, dchain_elf)
+        dchain_out = work / "sif_dchain_syscalls_out"
+        run([translator, dchain_elf, "-o", dchain_out], cwd=ROOT)
+        dchain_runner = work / "sif_dchain_syscalls_runner"
+        run([gcc, "-std=c11", "-O0", "-DPS2_NO_GS", "-I", dchain_out,
+             *generated_sources(dchain_out), "-lm", "-o", dchain_runner], cwd=ROOT)
+        dchain_run = run([dchain_runner, dchain_elf, "--trace-syscalls", "--iop-trace"],
+                         cwd=ROOT, capture=True)
+        for expected in ("[ee:sif-dma-start] channel=SIF0 chcr=00000184",
+                         "[ee:sif-dma-stop] channel=SIF0 chcr=00000000",
+                         "nr=120", "nr=107"):
+            if expected not in dchain_run.stdout:
+                print("SifSetDChain/SifStopDma syscall output:\\n" + dchain_run.stdout)
+                raise SystemExit(f"SIF0 chain syscall dispatch missed {expected}")
+
         # FindAddress is an enumerator: repeated calls advance through virtual aliases.
         # Its target index must be reused until an EE RAM write changes the contents.
         indexed_elf = work / "find_address_index.elf"
