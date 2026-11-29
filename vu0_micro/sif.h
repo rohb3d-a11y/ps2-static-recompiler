@@ -92,6 +92,9 @@ SIFResult sif_submit_dma(SIFState *state,
                          uint32_t count,
                          uint32_t *transfer_id);
 int32_t sif_dma_status(const SIFState *state, uint32_t transfer_id);
+SIFResult sif_dma_begin(SIFState *state, uint32_t *transfer_id);
+void sif_dma_set_status(SIFState *state, uint32_t transfer_id, int32_t status);
+void sif_dma_complete_pending(SIFState *state);
 void sif_set_dchain(SIFState *state, int enabled);
 uint8_t *sif_iop_memory(SIFState *state, uint32_t address, size_t bytes);
 const uint8_t *sif_iop_memory_const(const SIFState *state, uint32_t address, size_t bytes);
