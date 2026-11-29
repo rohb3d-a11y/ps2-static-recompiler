@@ -1745,6 +1745,8 @@ typedef struct {
     u32 chain_tag_active, chain_tag_end, chain_tag_irq, chain_tag_spr;
 } Ps2EeSifDma;
 static Ps2EeSifDma g_ee_sif0, g_ee_sif1;
+static void ps2_ee_sif_dma_service(void);
+static void ps2_ee_sif_dma_write(u32 address, u64 value, int size, u32 base);
 static u32 g_ee_d_stat = 0u, g_ee_d_ctrl = 1u;
 static u8* g_iop_bios = NULL;
 static size_t g_iop_bios_size = 0u;
@@ -2837,8 +2839,11 @@ void ps2_syscall(Ctx* c) {
     }
     case 100: /* FlushCache (0x64) */
         result = 0; break;
-    case 107: /* SifStopDma */
-        sif_set_dchain(&g_sif, 0); result = 0; break;
+    case 107: /* SifStopDma: stop EE channel 5 and disable SIF0 receive chaining. */
+        sif_set_dchain(&g_sif, 0);
+        ps2_ee_sif_dma_write(0x1000C000u, 0u, 4, 0x1000C000u);
+        result = 0;
+        break;
     case 110: { /* SetOsdConfigParam2(config, size, offset) */
         const u32 size = a1, offset = a2;
         u8* src = NULL;
@@ -2886,8 +2891,14 @@ void ps2_syscall(Ctx* c) {
         result = (s32)transfer_id;
         break;
     }
-    case 120: /* SifSetDChain */
-        sif_set_dchain(&g_sif, 1); result = 0; break;
+    case 120: { /* SifSetDChain: QWC=0, then arm EE SIF0 as CHAIN|TIE|STR (0x184). */
+        sif_set_dchain(&g_sif, 1);
+        ps2_ee_sif_dma_write(0x1000C000u, 0u, 4, 0x1000C000u);
+        ps2_ee_sif_dma_write(0x1000C020u, 0u, 4, 0x1000C000u);
+        ps2_ee_sif_dma_write(0x1000C000u, 0x184u, 4, 0x1000C000u);
+        result = 0;
+        break;
+    }
     case 121: /* SifSetReg */
         result = sif_set_reg(&g_sif, a0, a1) == SIF_OK ? 0 : -22;
         ++g_ee_sif_reg_write_count;
@@ -3712,6 +3723,18 @@ static void ps2_ee_sif_dma_write(u32 address, u64 value, int size, u32 base) {
     else if (offset == 0x10u) ch->madr = mmio_merge32_part(base + offset, address, size, ch->madr, value);
     else if (offset == 0x20u) ch->qwc = mmio_merge32_part(base + offset, address, size, ch->qwc, value);
     else if (offset == 0x30u) ch->tadr = mmio_merge32_part(base + offset, address, size, ch->tadr, value);
+    if (offset == 0u && (ch->chcr & EE_DMA_STR) == 0u) {
+        const int was_active = ch->active;
+        ch->active = 0;
+        ch->chain_tag_active = 0u;
+        ch->chain_tag_end = 0u;
+        ch->chain_tag_irq = 0u;
+        ch->chain_tag_spr = 0u;
+        if (was_active && g_iop_trace)
+            fprintf(stderr, "[ee:sif-dma-stop] channel=%s chcr=%08X madr=%08X qwc=%08X\\n",
+                    ch == &g_ee_sif1 ? "SIF1" : "SIF0",
+                    ch->chcr, ch->madr, ch->qwc);
+    }
     if (offset == 0u && (ch->chcr & EE_DMA_STR)) {
         const int chain_mode = (ch->chcr & EE_DMA_MOD_MASK) == EE_DMA_MOD_CHAIN;
         if (!ch->active) {
