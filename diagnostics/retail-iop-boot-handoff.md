@@ -229,6 +229,8 @@ The branch now has an EE channel-5 destination-chain receiver for the SIF0 path 
 - The receiver consumes the 64-bit EE destination DMAtag header from the SIF0 FIFO. It accepts CNT (ID 0), CNTS (ID 1), and END (ID 7), validates 16-byte alignment, handles RAM and scratchpad destinations, and copies each QWC payload.
 - END terminates after its payload. An IRQ tag also terminates when CHCR.TIE is set. Completion updates EE D_STAT; malformed IDs, addresses, or out-of-range destinations stop the channel and set BUSERR.
 - The service is retried when the IOP DMA MMIO path runs, so an EE receiver already waiting on an empty FIFO can resume as IOP SIF0 sends the tag and data.
+- Syscall 120 (`SifSetDChain`) now performs the actual EE channel-5 register sequence: clear CHCR, reset QWC to zero, then write CHCR=0x184. Syscall 107 (`SifStopDma`) clears the channel start state instead of only changing the SIF model flag.
+- A synthetic runtime-tracing test now dispatches syscalls 120 then 107 and checks the channel-start/stop trace markers.
 
 The runtime SIF harness now includes a two-tag IOP chain (CNT followed by END), with 16-byte payloads to two EE RAM destinations. It starts EE SIF0 with CHCR=0x184 before starting the IOP sender, then checks empty-FIFO wait, both payloads, EE channel completion, IOP completion and tag-IRQ flags, and write-one-to-clear acknowledgements.
 
