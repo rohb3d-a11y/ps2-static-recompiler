@@ -2877,7 +2877,7 @@ void ps2_syscall(Ctx* c) {
            append a second END-terminated chain behind a still-pending one. */
         int transfer_pending = 0;
         for (u32 i = 0u; i < SIF_DMA_HISTORY; ++i) {
-            if (g_sif.dma_history[i].used && g_sif.dma_history[i].status == 0) {
+            if (g_sif.dma_history[i].used && g_sif.dma_history[i].status >= 0) {
                 transfer_pending = 1;
                 break;
             }
@@ -2940,9 +2940,10 @@ void ps2_syscall(Ctx* c) {
         iop_dma_service(&g_iop_dma);
         if (g_iop_dma.sif1.error != 0u)
             sif_dma_fail_pending(&g_sif);
-        else if ((g_iop_dma.sif1.chcr & (1u << 24)) == 0u &&
-                 g_iop_dma.sif1.busy == 0u &&
-                 sif_fifo_available(&g_sif, 0) == 0u)
+        else if ((g_iop_dma.sif1.chcr & (1u << 24)) != 0u ||
+                 g_iop_dma.sif1.busy != 0u)
+            sif_dma_mark_in_progress(&g_sif);
+        else if (sif_fifo_available(&g_sif, 0) == 0u)
             sif_dma_complete_pending(&g_sif);
         if (g_iop_trace)
             fprintf(stderr,
@@ -3568,9 +3569,10 @@ static int ps2_iop_bus_write(void* opaque, u32 address, unsigned width, u32 valu
         if (iop_sif1_chcr_write && g_iop_dma.sif1.error != 0u)
             sif_dma_fail_pending(&g_sif);
         else if (iop_sif1_start &&
-                 (g_iop_dma.sif1.chcr & (1u << 24)) == 0u &&
-                 g_iop_dma.sif1.busy == 0u &&
-                 sif_fifo_available(&g_sif, 0) == 0u)
+                 ((g_iop_dma.sif1.chcr & (1u << 24)) != 0u ||
+                  g_iop_dma.sif1.busy != 0u))
+            sif_dma_mark_in_progress(&g_sif);
+        else if (iop_sif1_start && sif_fifo_available(&g_sif, 0) == 0u)
             sif_dma_complete_pending(&g_sif);
         /* An IOP DMA write can make SIF0 FIFO data available to a waiting EE receiver. */
         ps2_ee_sif_dma_service();
@@ -3733,9 +3735,10 @@ static void ps2_ee_sif_dma_service(void) {
             iop_dma_service(&g_iop_dma);
             if (g_iop_dma.sif1.error != 0u)
                 sif_dma_fail_pending(&g_sif);
-            else if ((g_iop_dma.sif1.chcr & (1u << 24)) == 0u &&
-                     g_iop_dma.sif1.busy == 0u &&
-                     sif_fifo_available(&g_sif, 0) == 0u)
+            else if ((g_iop_dma.sif1.chcr & (1u << 24)) != 0u ||
+                     g_iop_dma.sif1.busy != 0u)
+                sif_dma_mark_in_progress(&g_sif);
+            else if (sif_fifo_available(&g_sif, 0) == 0u)
                 sif_dma_complete_pending(&g_sif);
         }
         if (g_ee_sif1.qwc == 0u && g_ee_sif1.active)
