@@ -3520,7 +3520,7 @@ static void ps2_ee_sif0_chain_fail(const char* reason) {
     if (g_iop_trace)
         fprintf(stderr,
             "[ee:sif0-chain-error] reason=%s madr=%08X qwc=%08X chcr=%08X "
-            "fifo=%u D_STAT=%08X\\n",
+            "fifo=%u D_STAT=%08X\n",
             reason ? reason : "unknown", channel->madr, channel->qwc,
             channel->chcr, sif_fifo_available(&g_sif, 1), g_ee_d_stat);
 }
@@ -3560,7 +3560,7 @@ static void ps2_ee_sif0_chain_service(void) {
             if (g_iop_trace)
                 fprintf(stderr,
                     "[ee:sif0-chain-tag] id=%u irq=%u qwc=%u address=%08X spr=%u "
-                    "TIE=%u fifo=%u\\n",
+                    "TIE=%u fifo=%u\n",
                     tag_id, irq, qwc, address, scratchpad,
                     (channel->chcr & EE_DMA_TIE) != 0u,
                     sif_fifo_available(&g_sif, 1));
