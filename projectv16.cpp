@@ -3714,8 +3714,7 @@ static void ps2_ee_sif_dma_write(u32 address, u64 value, int size, u32 base) {
     else if (offset == 0x30u) ch->tadr = mmio_merge32_part(base + offset, address, size, ch->tadr, value);
     if (offset == 0u && (ch->chcr & EE_DMA_STR)) {
         const int chain_mode = (ch->chcr & EE_DMA_MOD_MASK) == EE_DMA_MOD_CHAIN;
-        if (!ch->active || (ch->chcr & EE_DMA_MOD_MASK) !=
-                           (g_ee_sif0.chcr & EE_DMA_MOD_MASK)) {
+        if (!ch->active) {
             ch->chain_tag_active = 0u;
             ch->chain_tag_end = 0u;
             ch->chain_tag_irq = 0u;
