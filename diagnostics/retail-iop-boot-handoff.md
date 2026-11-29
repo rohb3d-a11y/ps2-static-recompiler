@@ -236,6 +236,14 @@ The runtime SIF harness now includes a two-tag IOP chain (CNT followed by END), 
 
 **Important limitation:** this is the first EE SIF0 destination-chain implementation, not a verified full DMAC implementation. It does not yet implement every destination tag/control detail, every EE source-chain mode for SIF1, or all possible interrupt/resume combinations. The full regression suite and retail ELF probe have not run on this commit because recent GitHub Actions jobs fail before acquiring any runner (empty runner name and zero executed steps). No retail boot or gameplay success is claimed.
 
+## SIF1 zero-length chain-tag correction
+
+The IOP DMA10 SIF1 receive-chain service previously handled a zero-QWC tag only when it also carried END. A zero-QWC non-END tag therefore fell through to the payload path with a zero-byte transfer, leaving the chain state active and risking a non-progressing loop. The service now clears that empty tag and immediately consumes the next tag; a zero-QWC END tag completes the channel. A focused IOP DMA harness case covers an empty non-END tag, a one-word payload tag, and an empty END tag, asserting payload placement, FIFO exhaustion, and channel completion.
+
+The duplicate `IOP_DMA_CHCR_DIR` definition was also removed from `iop_dma.h`.
+
+**Verification remains pending:** GitHub Actions created the regression and input-validator jobs for the new commits, but both ended before runner assignment (`runner_name=""`, zero steps). These are infrastructure failures, not test results. No claim of a passing build or retail game boot is made.
+
 ## Current milestone status
 
 - ROMDIR/IOPBTCONF byte facts: verified.
