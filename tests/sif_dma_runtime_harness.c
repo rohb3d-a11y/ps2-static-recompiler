@@ -106,7 +106,8 @@ int main(void) {
     hw_write(ee_sif0, 0x100u, 4);
     if ((hw_read(ee_sif0, 4) & 0x100u) == 0u ||
         ps2_ram[0x6000u] != 0u) return 17;
-    if (!iop_write(d9 + 0x00u, 0x2000u) ||
+    /* Channel 9 must also read through the mirrored IOP RAM aperture. */
+    if (!iop_write(d9 + 0x00u, 0x00202000u) ||
         !iop_write(d9 + 0x04u, 4u) ||
         !iop_write(d9 + 0x08u, (1u << 24) | 1u)) return 7;
     if (!equal_bytes(ps2_ram + 0x6000u, iop_to_ee, sizeof(iop_to_ee))) {
