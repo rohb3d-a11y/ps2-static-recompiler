@@ -221,6 +221,9 @@ static void test_sif_dma_status_transitions(void) {
     sif_dma_complete_pending(sif);
     assert(sif_dma_status(sif, first) == -1); /* completed */
     assert(sif_dma_status(sif, second) == -2); /* failure is not overwritten */
+    assert(sif_dma_begin(sif, &first) == SIF_OK);
+    sif_dma_fail_pending(sif);
+    assert(sif_dma_status(sif, first) == -2);
     free(sif);
 }
 
