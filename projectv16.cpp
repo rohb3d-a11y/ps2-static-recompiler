@@ -1739,7 +1739,11 @@ static VIF1State g_vif1;
 static SIFState g_sif;
 static IOPCPU g_iop_cpu;
 static IOPDMAState g_iop_dma;
-typedef struct { u32 chcr, madr, qwc, tadr; int active, error; } Ps2EeSifDma;
+typedef struct {
+    u32 chcr, madr, qwc, tadr;
+    int active, error;
+    u32 chain_tag_active, chain_tag_end, chain_tag_irq, chain_tag_spr;
+} Ps2EeSifDma;
 static Ps2EeSifDma g_ee_sif0, g_ee_sif1;
 static u32 g_ee_d_stat = 0u, g_ee_d_ctrl = 1u;
 static u8* g_iop_bios = NULL;
@@ -3030,7 +3034,11 @@ static void hw_shadow_write(u32 addr, int size, u64 value) {
 #define EE_DMA_D_STAT  0x1000E010u
 #define EE_INTC_STAT   0x1000F000u
 #define EE_INTC_MASK   0x1000F010u
-#define EE_DMA_STR     0x00000100u
+#define EE_DMA_STR        0x00000100u
+#define EE_DMA_MOD_MASK   0x0000000Cu
+#define EE_DMA_MOD_CHAIN  0x00000004u
+#define EE_DMA_TIE        0x00000080u
+#define EE_DMA_DSTAT_BUSERR (1u << 15)
 static void ps2_ee_sif_dma_service(void);
 static u32 ps2_ee_sif_dma_read(u32 address, int size, u32 base);
 static void ps2_ee_sif_dma_write(u32 address, u64 value, int size, u32 base);
@@ -3502,6 +3510,116 @@ static void ps2_ee_dma_complete(Ps2EeSifDma* channel, u32 dstat_bit) {
     }
 }
 
+static void ps2_ee_sif0_chain_fail(const char* reason) {
+    Ps2EeSifDma* channel = &g_ee_sif0;
+    channel->error = 1;
+    channel->active = 0;
+    channel->chcr &= ~EE_DMA_STR;
+    channel->chain_tag_active = 0u;
+    g_ee_d_stat |= EE_DMA_DSTAT_BUSERR;
+    if (g_iop_trace)
+        fprintf(stderr,
+            "[ee:sif0-chain-error] reason=%s madr=%08X qwc=%08X chcr=%08X "
+            "fifo=%u D_STAT=%08X\\n",
+            reason ? reason : "unknown", channel->madr, channel->qwc,
+            channel->chcr, sif_fifo_available(&g_sif, 1), g_ee_d_stat);
+}
+
+/* EE SIF0 is a destination-chain receiver. Its DMAtags arrive in the SIF0
+   FIFO as 64-bit headers (the IOP SIF0 DMA TTE payload), not from TADR. */
+static void ps2_ee_sif0_chain_service(void) {
+    Ps2EeSifDma* channel = &g_ee_sif0;
+    u32 tags_processed = 0u;
+
+    while (channel->active && (channel->chcr & EE_DMA_STR) != 0u) {
+        if (!channel->chain_tag_active) {
+            u32 tag[2] = {0u, 0u};
+            if (sif_fifo_available(&g_sif, 1) < sizeof(tag)) return;
+            if (sif_ee_receive(&g_sif, tag, sizeof(tag)) != SIF_OK) return;
+
+            const u32 qwc = tag[0] & 0xFFFFu;
+            const u32 tag_id = (tag[0] >> 28) & 7u;
+            const u32 irq = tag[0] >> 31;
+            const u32 address = tag[1] & 0x7FFFFFFFu;
+            const u32 scratchpad = tag[1] >> 31;
+            if (tag_id != 0u && tag_id != 1u && tag_id != 7u) {
+                ps2_ee_sif0_chain_fail("unsupported destination DMAtag ID");
+                return;
+            }
+            if ((address & 0xFu) != 0u) {
+                ps2_ee_sif0_chain_fail("unaligned destination DMAtag address");
+                return;
+            }
+
+            channel->madr = address;
+            channel->qwc = qwc;
+            channel->chain_tag_active = 1u;
+            channel->chain_tag_end = tag_id == 7u;
+            channel->chain_tag_irq = irq;
+            channel->chain_tag_spr = scratchpad;
+            if (g_iop_trace)
+                fprintf(stderr,
+                    "[ee:sif0-chain-tag] id=%u irq=%u qwc=%u address=%08X spr=%u "
+                    "TIE=%u fifo=%u\\n",
+                    tag_id, irq, qwc, address, scratchpad,
+                    (channel->chcr & EE_DMA_TIE) != 0u,
+                    sif_fifo_available(&g_sif, 1));
+
+            if (channel->qwc == 0u) {
+                const int stop = channel->chain_tag_end ||
+                    (channel->chain_tag_irq && (channel->chcr & EE_DMA_TIE) != 0u);
+                channel->chain_tag_active = 0u;
+                ++tags_processed;
+                if (stop) {
+                    ps2_ee_dma_complete(channel, 5u);
+                    return;
+                }
+                if (tags_processed >= 128u) return;
+                continue;
+            }
+        }
+
+        const u32 available_words = sif_fifo_available(&g_sif, 1) / 16u;
+        if (available_words == 0u) return;
+        u32 words = channel->qwc;
+        if (words > 256u) words = 256u;
+        if (words > available_words) words = available_words;
+        const u32 bytes = words * 16u;
+        u8* destination = NULL;
+        if (channel->chain_tag_spr) {
+            const u32 offset = channel->madr & (PS2_SPR_SIZE - 1u);
+            if ((u64)offset + bytes > PS2_SPR_SIZE) {
+                ps2_ee_sif0_chain_fail("scratchpad DMAtag range overflow");
+                return;
+            }
+            destination = ps2_spr + offset;
+        } else if (!ps2_mem_span(channel->madr, bytes, &destination)) {
+            ps2_ee_sif0_chain_fail("EE destination DMAtag outside mapped memory");
+            return;
+        }
+
+        if (sif_ee_receive(&g_sif, destination, bytes) != SIF_OK) return;
+        ps2_mark_guest_write(destination, bytes);
+        channel->madr += bytes;
+        channel->qwc -= words;
+
+        if (channel->qwc == 0u) {
+            const int stop = channel->chain_tag_end ||
+                (channel->chain_tag_irq && (channel->chcr & EE_DMA_TIE) != 0u);
+            channel->chain_tag_active = 0u;
+            channel->chain_tag_end = 0u;
+            channel->chain_tag_irq = 0u;
+            channel->chain_tag_spr = 0u;
+            ++tags_processed;
+            if (stop) {
+                ps2_ee_dma_complete(channel, 5u);
+                return;
+            }
+            if (tags_processed >= 128u) return;
+        }
+    }
+}
+
 static void ps2_ee_sif_dma_service(void) {
     if ((g_ee_d_ctrl & 1u) == 0u) return;
     if (g_ee_sif1.active) {
@@ -3533,7 +3651,10 @@ static void ps2_ee_sif_dma_service(void) {
             ps2_ee_dma_complete(&g_ee_sif1, 6u);
     }
 
-    if (g_ee_sif0.active) {
+    if (g_ee_sif0.active &&
+        (g_ee_sif0.chcr & EE_DMA_MOD_MASK) == EE_DMA_MOD_CHAIN) {
+        ps2_ee_sif0_chain_service();
+    } else if (g_ee_sif0.active) {
         while (g_ee_sif0.qwc != 0u) {
             u32 available_words = sif_fifo_available(&g_sif, 1) / 16u;
             if (available_words == 0u) break;
@@ -3592,8 +3713,22 @@ static void ps2_ee_sif_dma_write(u32 address, u64 value, int size, u32 base) {
     else if (offset == 0x20u) ch->qwc = mmio_merge32_part(base + offset, address, size, ch->qwc, value);
     else if (offset == 0x30u) ch->tadr = mmio_merge32_part(base + offset, address, size, ch->tadr, value);
     if (offset == 0u && (ch->chcr & EE_DMA_STR)) {
+        const int chain_mode = (ch->chcr & EE_DMA_MOD_MASK) == EE_DMA_MOD_CHAIN;
+        if (!ch->active || (ch->chcr & EE_DMA_MOD_MASK) !=
+                           (g_ee_sif0.chcr & EE_DMA_MOD_MASK)) {
+            ch->chain_tag_active = 0u;
+            ch->chain_tag_end = 0u;
+            ch->chain_tag_irq = 0u;
+            ch->chain_tag_spr = 0u;
+        }
         ch->active = 1;
         ch->error = 0;
+        if (!chain_mode) {
+            ch->chain_tag_active = 0u;
+            ch->chain_tag_end = 0u;
+            ch->chain_tag_irq = 0u;
+            ch->chain_tag_spr = 0u;
+        }
         if (g_iop_trace) {
             fprintf(stderr,
                 "[ee:sif-dma-start] channel=%s chcr=%08X madr=%08X qwc=%08X tadr=%08X "
